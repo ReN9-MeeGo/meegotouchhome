@@ -26,7 +26,6 @@ class LauncherButtonStub : public StubBase {
   virtual void disableLaunchingState();
   virtual void updateData(const QList<const char *> &modifications);
   virtual void launch();
-  virtual void windowOnTopOfHome(const WindowInfo &window);
   virtual void init();
 };
 
@@ -118,12 +117,6 @@ void LauncherButtonStub::launch() {
   stubMethodEntered("launch");
 }
 
-void LauncherButtonStub::windowOnTopOfHome(const WindowInfo &window) {
-  QList<ParameterBase*> params;
-  params.append( new Parameter<const WindowInfo & >(window));
-  stubMethodEntered("windowOnTopOfHome",params);
-}
-
 void LauncherButtonStub::init() {
   stubMethodEntered("init");
 }
@@ -202,10 +195,6 @@ void LauncherButton::updateData(const QList<const char *> &modifications) {
 
 void LauncherButton::launch() {
   gLauncherButtonStub->launch();
-}
-
-void LauncherButton::windowOnTopOfHome(const WindowInfo &window) {
-  gLauncherButtonStub->windowOnTopOfHome(window);
 }
 
 void LauncherButton::init() {

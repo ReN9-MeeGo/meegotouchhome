@@ -52,6 +52,7 @@ private slots:
     void init();
     void cleanup();
 
+    void testInitialState();
     void testFileOpening();
     void testValueSetting();
     void testValueReading();
@@ -59,13 +60,10 @@ private slots:
     void testDataRemoval();
     void testClear();
     void testContains();
-
-    void testFileNotReadable();
-    void testFileNotWritable();
-    void testFileContentsInvalid();
-    void testSyncFailure();
     void testCreatingValues();
     void testUpdatingValuesWithCreateValues();
+
+    void testSync();
 };
 
 #endif

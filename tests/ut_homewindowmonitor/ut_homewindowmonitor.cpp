@@ -26,6 +26,7 @@
 #include "homewindowmonitor.h"
 #include "xeventlistener_stub.h"
 #include "windowinfo_stub.h"
+#include "mainwindow_stub.h"
 #include "x11wrapper.h"
 
 const WId OWN_WINDOW_ID = 2002;
@@ -42,6 +43,8 @@ const Window APPLICATION_WINDOW_ID_2 = 102;
 #define ATOM_TYPE_NOTIFICATION 0x00010003
 
 QList<Window> gActiveWindows;
+QList<unsigned char *> xGetWindowPropertyAllocations;
+
 void addWindowInfoToActiveWindows(Window window)
 {
     gActiveWindows.append(window);
@@ -60,13 +63,12 @@ Atom X11Wrapper::XInternAtom(Display *, const char *atom_name, Bool)
     return None;
 }
 
-
 int X11Wrapper::XGetWindowProperty(Display */*dpy*/, Window /*w*/, Atom property, long /*long_offset*/, long /*long_length*/, Bool /*del*/, Atom /*req_type*/, Atom */*actual_type_return*/, int */*actual_format_return*/, unsigned long *nitems_return, unsigned long */*bytes_after_return*/, unsigned char **prop_return)
 {
     if (property == NET_CLIENT_LIST_STACKING) {
         *nitems_return = gActiveWindows.count();
         *prop_return = new unsigned char[gActiveWindows.count() * sizeof(Window)];
-
+        xGetWindowPropertyAllocations.append(*prop_return);
         Window *windows = (Window *) *prop_return;
         for (int w = 0; w < gActiveWindows.count(); ++w) {
             windows[w] = gActiveWindows[w];
@@ -75,6 +77,16 @@ int X11Wrapper::XGetWindowProperty(Display */*dpy*/, Window /*w*/, Atom property
     }
 
     return BadAtom;
+}
+
+int X11Wrapper::XFree(void *data)
+{
+    unsigned char *charData = static_cast<unsigned char *>(data);
+    if (xGetWindowPropertyAllocations.contains(charData)) {
+        delete [] charData;
+        xGetWindowPropertyAllocations.removeAll(charData);
+    }
+    return 0;
 }
 
 WId QWidget::winId() const
@@ -102,12 +114,10 @@ void Ut_HomeWindowMonitor::init()
     m_subject = new HomeWindowMonitor();
 
     gMApplicationStub->stubReset();
-
     windowList.append(new MWindow);
     gMApplicationStub->stubSetReturnValue<QList<MWindow*> >("windows", windowList);
 
     gWindowInfoStub->stubReset();
-
     clientListStackingEvent.type = PropertyNotify;
     clientListStackingEvent.xproperty.atom = NET_CLIENT_LIST_STACKING;
     clientListStackingEvent.xproperty.window = DefaultRootWindow(QX11Info::display());
@@ -119,7 +129,7 @@ void Ut_HomeWindowMonitor::cleanup()
 
     qDeleteAll(windowList);
     windowList.clear();
-
+    xGetWindowPropertyAllocations.clear();
     gActiveWindows.clear();
 }
 
@@ -273,6 +283,14 @@ void Ut_HomeWindowMonitor::testOwnWindowOnTopDoesNotEmitAnyWindowOnTopSignal()
     QCOMPARE(listener.count(), 0);
 }
 
+void Ut_HomeWindowMonitor::testWindowStackingOrderMalloc()
+{
+    addWindowInfoToActiveWindows(APPLICATION_WINDOW_ID_1);
+    addWindowInfoToActiveWindows(OWN_WINDOW_ID);
+    m_subject->windowStackingOrder();
+    QCOMPARE(xGetWindowPropertyAllocations.count(), 0);
+}
+
 void Ut_HomeWindowMonitor::testHomeWindowOnTop()
 {
     addWindowInfoToActiveWindows(APPLICATION_WINDOW_ID_1);
@@ -335,6 +353,35 @@ void Ut_HomeWindowMonitor::testOnlyHomeWindowWithIgnoreWindows()
 
     QSet<Atom> unaffectingTypes = QSet<Atom>() << WindowInfo::NotificationAtom;
     QVERIFY(m_subject->isHomeWindowOnTop(unaffectingTypes));
+}
+
+void Ut_HomeWindowMonitor::testMainWindowFullyObscured_data()
+{
+    QTest::addColumn<Window>("window");
+    QTest::addColumn<int>("state");
+    QTest::addColumn<int>("signalCount");
+
+    QTest::newRow("Unknown window, unobscured") << (Window)12345 << VisibilityUnobscured << 0;
+    QTest::newRow("Unknown window, partially obscured") << (Window)12345 << VisibilityPartiallyObscured << 0;
+    QTest::newRow("Unknown window, fully obscured") << (Window)12345 << VisibilityFullyObscured << 0;
+    QTest::newRow("Main window, unobscured") << MainWindow::instance()->winId() << VisibilityUnobscured << 0;
+    QTest::newRow("Main window, partially obscured") << MainWindow::instance()->winId() << VisibilityPartiallyObscured << 0;
+    QTest::newRow("Main window, fully obscured") << MainWindow::instance()->winId() << VisibilityFullyObscured << 1;
+}
+
+void Ut_HomeWindowMonitor::testMainWindowFullyObscured()
+{
+    QFETCH(Window, window);
+    QFETCH(int, state);
+    QFETCH(int, signalCount);
+
+    QSignalSpy spy(m_subject, SIGNAL(mainWindowFullyObscured()));
+    XVisibilityEvent event;
+    event.type = VisibilityNotify;
+    event.window = window;
+    event.state = state;
+    m_subject->handleXEvent((XEvent &)event);
+    QCOMPARE(spy.count(), signalCount);
 }
 
 QTEST_MAIN(Ut_HomeWindowMonitor)

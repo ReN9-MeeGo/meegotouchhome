@@ -70,6 +70,9 @@ private slots:
     void testHomeWindowUnderIgnoreWindows();
     void testNoHomeWindowWithIgnoreWindows();
     void testOnlyHomeWindowWithIgnoreWindows();
+    void testWindowStackingOrderMalloc();
+    void testMainWindowFullyObscured_data();
+    void testMainWindowFullyObscured();
 
 private:
     // The object being tested

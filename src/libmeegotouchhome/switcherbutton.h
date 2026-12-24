@@ -70,8 +70,11 @@ public:
     virtual void prepareGeometryChange();
     //! \reimp_end
 
-    //! Sets/unsets _MEEGO_VISIBLE_IN_SWITCHER property to the window.
-    void setVisibleInSwitcherProperty(bool set);
+    //! Sets the expected visible in switcher state of the window represented by the button
+    void setVisibleInSwitcher(bool visibleInSwitcher);
+
+    //! Sets the expected iconic state of the window represented by the button
+    void setWindowIsIconic(bool windowIsIconic);
 
 signals:
     /*!
@@ -111,12 +114,11 @@ public slots:
     virtual void resetState();
 
     /*!
-     * \brief Enables or disables the setting of the visibility property of the button
+     * \brief Enables or disables updates to the _MEEGO_VISIBLE_IN_SWITCHER property
      */
-    void setVisibilityPropertyEnabled(bool enable);
+    void setVisibleInSwitcherPropertyUpdatesEnabled(bool enable);
 
 protected:
-
     /*! \reimp
      *
      * Reimplemented to update _MEEGO_VISIBLE_IN_SWITCHER property
@@ -130,24 +132,29 @@ protected:
     virtual void exitDisplayEvent();
 
 private:
-
-    //! Visiblity in switcher set by togling _MEEGO_VISIBLE_IN_SWITCHER between 0 and 1 (=visible)
-    void setX11VisiblityProperty(bool set);
+    //! Sets/unsets _MEEGO_VISIBLE_IN_SWITCHER property to the window based on visibility in the switcher and window's iconic state
+    void setVisibleInSwitcherProperty();
 
     //! A timer to check if the window is closed when switcher button is dragged outside switcher before timer expires
     QTimer windowCloseTimer;
 
-    //! X11 Atom for window being visible in the switcher
-    static Atom visibleAtom;
+    //! X11 Atom for window being visible in the switcher (_MEEGO_VISIBLE_IN_SWITCHER)
+    static Atom visibleInSwitcherAtom;
 
-    //! Current visibility, updated when setting the property is disabled
-    bool visibility;
+    //! Current visibility, updated also when updating the _MEEGO_VISIBLE_IN_SWITCHER property is disabled
+    bool visibleInSwitcher;
 
-    //! Whether the updating of the visibility property is enabled
-    bool visibilityPropertyEnabled;
+    //! Whether the updating of the _MEEGO_VISIBLE_IN_SWITCHER property is enabled
+    bool visibleInSwitcherPropertyUpdatesEnabled;
 
-    //! Whether visibility has been initialized or not
-    bool visibilityInitialized;
+    //! Whether _MEEGO_VISIBLE_IN_SWITCHER property has been initialized or not
+    bool visibleInSwitcherPropertyInitialized;
+
+    //! Iconic state of the window represented by the button
+    bool windowIsIconic;
+
+    //! The previously set value for the _MEEGO_VISIBLE_IN_SWITCHER property
+    unsigned char visibleInSwitcherPropertyValue;
 };
 
 #endif // SWITCHERBUTTON_H

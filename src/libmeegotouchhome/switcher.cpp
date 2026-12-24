@@ -77,7 +77,7 @@ bool Switcher::handleXEvent(const XEvent &event)
     bool eventWasHandled = false;
 
     if (event.type == PropertyNotify) {
-        if (event.xproperty.atom == WindowInfo::TypeAtom || event.xproperty.atom == WindowInfo::StateAtom || event.xproperty.atom == XA_WM_TRANSIENT_FOR) {
+        if (event.xproperty.atom == WindowInfo::TypeAtom || event.xproperty.atom == WindowInfo::StateAtom || event.xproperty.atom == WindowInfo::WMStateAtom || event.xproperty.atom == XA_WM_TRANSIENT_FOR) {
             // The type, state or transiency of a window has changed so update that window's properties
             updateWindowProperties(event.xproperty.window);
             eventWasHandled = true;
@@ -315,6 +315,7 @@ void Switcher::updateWindowProperties(Window window)
 
         // Get the old properties
         bool wasApplication = isApplicationWindow(windowInfo);
+        bool wasIconic = windowInfo.wmStates().contains(IconicState);
         Window wasTransientFor = windowInfo.transientFor();
 
         // Update the properties
@@ -322,6 +323,7 @@ void Switcher::updateWindowProperties(Window window)
 
         // Get the current properties
         bool isApplication = isApplicationWindow(windowInfo);
+        bool isIconic = windowInfo.wmStates().contains(IconicState);
         Window isTransientFor = windowInfo.transientFor();
 
         if (wasApplication != isApplication) {
@@ -331,6 +333,11 @@ void Switcher::updateWindowProperties(Window window)
             } else {
                 applicationWindows.removeOne(windowInfo);
             }
+        }
+
+        if (wasIconic != isIconic && switcherButtonMap.contains(windowInfo.window())) {
+            // Window's state changed from normal to iconic or vice versa, so update it to the button
+            switcherButtonMap.value(windowInfo.window())->setWindowIsIconic(isIconic);
         }
 
         if (wasTransientFor != isTransientFor) {
@@ -387,6 +394,7 @@ void Switcher::updateButtons()
                 QSharedPointer<SwitcherButton> button = createSwitcherButton();
                 button->setText(topmostWindowInfo.title());
                 button->setXWindow(topmostWindowInfo.window());
+                button->setWindowIsIconic(topmostWindowInfo.wmStates().contains(IconicState));
                 connect(button.data(), SIGNAL(windowToFront(Window)), this, SLOT(windowToFront(Window)));
                 connect(button.data(), SIGNAL(closeWindow(Window)), this, SLOT(closeWindowAndUpdateButtons(Window)));
                 connect(button.data(), SIGNAL(closeAllWindows()), this, SLOT(closeAllWindowsAndUpdateButtons()));
@@ -402,7 +410,7 @@ void Switcher::updateButtons()
         if (!validOldButtons.contains(button)) {
             // If button that still has a window is removed from switcher (e.g. window acquires a SkipTaskbarAtom)
             // _MEEGOTOUCH_VISIBLE_IN_SWITCHER should be set to 0 for the window.
-            button->setVisibleInSwitcherProperty(false);
+            button->setVisibleInSwitcher(false);
         }
     }
 
@@ -489,7 +497,7 @@ Window Switcher::topmostTransientWindowFor(Window window)
 void Switcher::updateAnimationStatus(bool animating)
 {
     foreach(const QSharedPointer<SwitcherButton> &button, model()->buttons()) {
-        button->setVisibilityPropertyEnabled(!animating);
+        button->setVisibleInSwitcherPropertyUpdatesEnabled(!animating);
     }
 
     emit animationStateChanged(animating);

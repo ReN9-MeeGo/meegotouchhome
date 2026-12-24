@@ -60,6 +60,7 @@
 #define ATOM_STATE_SKIP_TASKBAR 0x00060001
 #define ATOM_NET_WM_NAME 0x00070000
 #define ATOM_WM_NAME 0x00080000
+#define ATOM_WM_STATE 0x00090000
 
 WId QWidget::winId() const
 {
@@ -68,12 +69,15 @@ WId QWidget::winId() const
 
 static QMap<Window, QVector<Atom> > g_windowTypeMap;
 static QMap<Window, QVector<Atom> > g_windowStateMap;
+static QMap<Window, QVector<Atom> > g_windowWmStateMap;
 static QVector<Window> g_windows;
+
+static char *gAppName = (char *)"./ut_switcher";
 
 // QCoreApplication stubs to avoid crashing in processEvents()
 QStringList QCoreApplication::arguments()
 {
-    return QStringList();
+    return QStringList(gAppName);
 }
 
 // X11 Stubs
@@ -97,6 +101,8 @@ Atom X11Wrapper::XInternAtom(Display *, const char *atom_name, Bool)
         return ATOM_NET_WM_NAME;
     } else if (strcmp(atom_name, "WM_NAME") == 0) {
         return ATOM_WM_NAME;
+    } else if (strcmp(atom_name, "WM_STATE") == 0) {
+        return ATOM_WM_STATE;
     } else if (strcmp(atom_name, "_NET_WM_STATE_SKIP_TASKBAR") == 0) {
         return ATOM_STATE_SKIP_TASKBAR;
     } else if (strcmp(atom_name, "_NET_WM_WINDOW_TYPE_DESKTOP") == 0) {
@@ -245,6 +251,15 @@ int X11Wrapper::XGetWindowProperty(Display *dpy, Window w, Atom property, long l
             atom[i] = states[i];
         }
         return Success;
+    } else if (property == ATOM_WM_STATE) {
+        QVector<Atom> states = g_windowWmStateMap[w];
+        *nitems_return = states.count();
+        *prop_return = new unsigned char[*nitems_return * sizeof(Atom)];
+        Atom *atom = (Atom*)*prop_return;
+        for (int i = 0; i < states.count(); i++) {
+            atom[i] = states[i];
+        }
+        return Success;
     }
     return BadAtom;
 }
@@ -345,14 +360,17 @@ Status X11Wrapper::XGetTransientForHint(Display *, Window window, Window *prop_r
 }
 
 QMap<SwitcherButton *, Window> g_windowButtonMap;
-QMap<SwitcherButton*, bool> gSwitcherButtonVisibleInSwitcherProperty;
+QMap<SwitcherButton*, bool> gSwitcherButtonVisibleInSwitcher;
+QMap<SwitcherButton*, bool> gSwitcherButtonWindowIsIconic;
 
 // SwitcherButton stubs (used by Switcher)
 SwitcherButton::SwitcherButton(QGraphicsItem *parent, SwitcherButtonModel *model) :
     MButton(parent, model),
-    visibility(false),
-    visibilityPropertyEnabled(true),
-    visibilityInitialized(false)
+    visibleInSwitcher(false),
+    visibleInSwitcherPropertyUpdatesEnabled(true),
+    visibleInSwitcherPropertyInitialized(false),
+    windowIsIconic(false),
+    visibleInSwitcherPropertyValue(0)
 {
 }
 
@@ -375,12 +393,10 @@ void SwitcherButton::close()
 
 void SwitcherButton::enterDisplayEvent()
 {
-    gSwitcherButtonVisibleInSwitcherProperty[this] = true;
 }
 
 void SwitcherButton::exitDisplayEvent()
 {
-    gSwitcherButtonVisibleInSwitcherProperty[this] = false;
 }
 
 void SwitcherButton::prepareGeometryChange()
@@ -399,14 +415,19 @@ Window SwitcherButton::xWindow()
 }
 
 QMap<SwitcherButton*, bool> gSwitcherButtonVisibilityEnabled;
-void SwitcherButton::setVisibilityPropertyEnabled(bool enable)
+void SwitcherButton::setVisibleInSwitcherPropertyUpdatesEnabled(bool enable)
 {
     gSwitcherButtonVisibilityEnabled[this] = enable;
 }
 
-void SwitcherButton::setVisibleInSwitcherProperty(bool set)
+void SwitcherButton::setVisibleInSwitcher(bool set)
 {
-    gSwitcherButtonVisibleInSwitcherProperty[this] = set;
+    gSwitcherButtonVisibleInSwitcher[this] = set;
+}
+
+void SwitcherButton::setWindowIsIconic(bool iconic)
+{
+    gSwitcherButtonWindowIsIconic[this] = iconic;
 }
 
 // QTimer stubs
@@ -480,6 +501,8 @@ void Ut_Switcher::init()
     states[0] = ATOM_STATE_SKIP_TASKBAR;
     g_windowStateMap[SKIP_TASKBAR_WINDOW] = states;
 
+    g_windowWmStateMap.clear();
+
     // Configure stubs
     qTimerImmediateTimeout = true;
     x11WrapperWMName.clear();
@@ -488,7 +511,8 @@ void Ut_Switcher::init()
 
     gQGraphicsItem_removeSceneEventFilter.clear();
     gSwitcherButtonVisibilityEnabled.clear();
-    gSwitcherButtonVisibleInSwitcherProperty.clear();
+    gSwitcherButtonVisibleInSwitcher.clear();
+    gSwitcherButtonWindowIsIconic.clear();
 }
 
 void Ut_Switcher::cleanup()
@@ -507,8 +531,7 @@ void Ut_Switcher::initTestCase()
 
     // MApplications must be created manually these days due to theme system changes
     static int argc = 1;
-    static char *app_name = (char *)"./ut_switcher";
-    app = new MApplication(argc, &app_name);
+    app = new MApplication(argc, &gAppName);
 
     mSceneManager = new MSceneManager(NULL, NULL);
     gMWindowStub->stubSetReturnValue("sceneManager", mSceneManager);
@@ -786,7 +809,7 @@ void Ut_Switcher::testX11EventFilterCloseWindowForNonExistentWindow()
     connect(switcher, SIGNAL(windowListUpdated(const QList<WindowInfo> &)), &receiver, SLOT(windowListUpdated(const QList<WindowInfo> &)));
     updateWindowList();
 
-    // Try to close a non-existant window
+    // Try to close a non-existent window
     XEvent clientEvent;
     clientEvent.type = ClientMessage;
     clientEvent.xclient.message_type = X11Wrapper::XInternAtom(QX11Info::display(), "_NET_CLOSE_WINDOW", False);
@@ -801,7 +824,7 @@ void Ut_Switcher::testX11EventFilterCloseWindowForNonExistentWindow()
     updateWindowList();
 
     // Make sure the window list change signal was emitted
-    QCOMPARE(receiver.windowList.count(), 3);
+    QCOMPARE(receiver.windowList.count(), APPLICATION_WINDOWS + 1);
     verifyModel(receiver.windowList);
 }
 
@@ -1087,8 +1110,8 @@ void Ut_Switcher::testThatSwitcherButtonVisibleInSwitcherPropertyIsSetToFalseWhe
 
     QCOMPARE(switcher->model()->buttons().count(), APPLICATION_WINDOWS);
     QVERIFY(Switcher::windowInfoFromSet(switcher->windowInfoSet, window) != NULL);
-    QCOMPARE(gSwitcherButtonVisibleInSwitcherProperty.contains(button.data()), true);
-    QCOMPARE(gSwitcherButtonVisibleInSwitcherProperty[button.data()], false);
+    QCOMPARE(gSwitcherButtonVisibleInSwitcher.contains(button.data()), true);
+    QCOMPARE(gSwitcherButtonVisibleInSwitcher[button.data()], false);
 }
 
 void Ut_Switcher::testRestoringButtonBeingClosedWhenWindowComesOnTop()
@@ -1167,7 +1190,6 @@ void Ut_Switcher::testUpdatingButtonsWhenTopmostWindowBecomesTransient()
     QList<WindowInfo> windowList;
     windowList.append(winfo);
     windowList.append(winfo1);
-    updateWindowList();
     switcher->handleWindowInfoList(windowList);
 
     QCOMPARE(switcher->model()->buttons().count(), 2);
@@ -1200,7 +1222,6 @@ void Ut_Switcher::testUpdatingButtonsWhenWindowIsClosed()
     QList<WindowInfo> windowList;
     windowList.append(winfo);
     windowList.append(winfo1);
-    updateWindowList();
     switcher->handleWindowInfoList(windowList);
 
     QCOMPARE(switcher->model()->buttons().count(), 2);
@@ -1219,19 +1240,28 @@ void Ut_Switcher::testUpdatingButtonWindowWhenApplicationHasVirtualKeyboardOnTop
 
     WindowInfo winfo(FIRST_APPLICATION_WINDOW);
     WindowInfo winfo1(INPUT_WINDOW);
-
-    QList<WindowInfo> windowList;
-    windowList.append(winfo);
-    windowList.append(winfo1);
-
     switcher->addWindowInfo(winfo);
     switcher->addWindowInfo(winfo1);
-
     switcher->updateButtons();
 
     QCOMPARE(switcher->model()->buttons().count(), 1);
     QCOMPARE(switcher->model()->buttons().at(0)->xWindow(), (Window)FIRST_APPLICATION_WINDOW);
 }
 
+void Ut_Switcher::testIconicWindows()
+{
+    QVector<Atom> wmStates(2);
+    wmStates[0] = IconicState;
+    wmStates[1] = 0;
+    g_windowWmStateMap[FIRST_APPLICATION_WINDOW] = wmStates;
+
+    WindowInfo winfo(FIRST_APPLICATION_WINDOW);
+    QList<WindowInfo> windowList;
+    windowList.append(winfo);
+    switcher->addWindowInfo(winfo);
+    switcher->updateButtons();
+
+    QCOMPARE(gSwitcherButtonWindowIsIconic.count(), 1);
+}
 
 QTEST_APPLESS_MAIN(Ut_Switcher)

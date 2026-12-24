@@ -27,6 +27,7 @@
 #include "launcherbutton_stub.h"
 #include "launcherdatastore_stub.h"
 #include "applicationpackagemonitor_stub.h"
+#include "extradirwatcher_stub.h"
 #include "homewindowmonitor.h"
 #include "launchermodel.h"
 #include "launcherpagemodel.h"
@@ -46,6 +47,12 @@ bool QProcess::startDetached(const QString &program)
 bool QDBusConnection::isConnected() const
 {
     return true;
+}
+
+QMap<QString, QString> mDesktopEntryValues;
+QString MDesktopEntry::value(const QString &group, const QString &key) const
+{
+    return mDesktopEntryValues.value(group + "/" + key);
 }
 
 void Ut_Launcher::addButtonsToLauncher(int amount)
@@ -117,6 +124,7 @@ void Ut_Launcher::cleanup()
     delete launcherDataStore;
     delete packageMonitor;
     gLauncherDataStoreStub->stubReset();
+    mDesktopEntryValues.clear();
 }
 
 int Ut_Launcher::buttonsCount()
@@ -402,6 +410,20 @@ void Ut_Launcher::testWhenMovingButtonsThenNewPlacementsAreStored()
         QCOMPARE(storedEntries.value(entry), expectedValues[i]);
         i++;
     }
+
+    // Remove datastore from launcher
+    launcher->setLauncherDataStore(NULL);
+    gLauncherDataStoreStub->stubReset();
+
+    // Move some more buttons. This should work correctly even if there is
+    // no datastore
+    desktopEntries.move(3, 0);
+    desktopEntries.move(6, 10);
+    gLauncherButtonStub->stubSetReturnValueList("desktopEntry", desktopEntries);
+
+    launcher->updateButtonPlacementsOnPage(launcher->model()->launcherPages().at(0).data());
+
+    QCOMPARE(gLauncherDataStoreStub->stubCallCount("updateDataForDesktopEntries"), 0);
 }
 
 void Ut_Launcher::testRemovingButtons()
@@ -453,6 +475,14 @@ void Ut_Launcher::testUpdateButtonState()
 
     //Update button's state and progress
     launcher->updateButtonState(desktopEntry, packageName, ApplicationPackageMonitor::Installing, true);
+    QCOMPARE(launcher->model()->launcherPages().count(), 1);
+    QCOMPARE(launcher->model()->launcherPages().at(0)->model()->launcherButtons().count(), 1);
+    QCOMPARE(gLauncherButtonStub->stubCallCount("setState"), 2);
+    QCOMPARE(gLauncherButtonStub->stubLastCallTo("setState").parameter<LauncherButtonModel::State>(0), LauncherButtonModel::Installing);
+
+    // Update which has empty desktop entry
+    QSharedPointer<MDesktopEntry> emptyDesktopEntry(new MDesktopEntry(""));
+    launcher->updateButtonState(emptyDesktopEntry, packageName, ApplicationPackageMonitor::Installing, true);
     QCOMPARE(launcher->model()->launcherPages().count(), 1);
     QCOMPARE(launcher->model()->launcherPages().at(0)->model()->launcherButtons().count(), 1);
     QCOMPARE(gLauncherButtonStub->stubCallCount("setState"), 2);
@@ -601,6 +631,42 @@ void Ut_Launcher::testSetOperationErrorWhenButtonFoundFromLauncher()
     QCOMPARE(gLauncherButtonStub->stubCallCount("updateFromDesktopEntry"), 0);
 }
 
+void Ut_Launcher::testAddingLauncherButtonOfEntryWhichIsCurrentlyUninstalling()
+{
+    QSharedPointer<MDesktopEntry> applicationsEntry(new MDesktopEntry("/applications/test.desktop"));
+    QSharedPointer<MDesktopEntry> installerExtraEntry(new MDesktopEntry("/applications/installer-extra/test.desktop"));
+
+    gApplicationPackageMonitorStub->stubSetReturnValue("toInstallerExtraEntryPath", installerExtraEntry->fileName());
+    gApplicationPackageMonitorStub->stubSetReturnValue("toApplicationsEntryPath", applicationsEntry->fileName());
+
+    launcher->uninstalling.append(applicationsEntry->fileName());
+    launcher->addLauncherButton(applicationsEntry);
+
+    QCOMPARE(launcher->model()->launcherPages().count(), 0);
+}
+
+void Ut_Launcher::testRemovingLauncherButtonOfEntryWhichIsCurrentlyUninstalling()
+{
+    QSharedPointer<MDesktopEntry> applicationsEntry(new MDesktopEntry("/applications/test.desktop"));
+    QSharedPointer<MDesktopEntry> installerExtraEntry(new MDesktopEntry("/applications/installer-extra/test.desktop"));
+
+    launcher->addLauncherButton(applicationsEntry);
+    QCOMPARE(launcher->model()->launcherPages().count(), 1);
+
+    gApplicationPackageMonitorStub->stubSetReturnValue("toInstallerExtraEntryPath", installerExtraEntry->fileName());
+    gApplicationPackageMonitorStub->stubSetReturnValue("toApplicationsEntryPath", applicationsEntry->fileName());
+
+    launcher->uninstalling.append(applicationsEntry->fileName());
+
+    // tests removing button with application desktop entry
+    launcher->removeLauncherButton(applicationsEntry->fileName());
+    QCOMPARE(launcher->model()->launcherPages().count(), 1);
+
+    // tests removing button with installer extra desktop entry
+    launcher->removeLauncherButton(installerExtraEntry->fileName());
+    QCOMPARE(launcher->model()->launcherPages().count(), 1);
+}
+
 void Ut_Launcher::testButtonInfoIsUpdatedFromDesktopEntryWhenButtonStateIsUpdatedFromApplicationsEntry()
 {
     QSharedPointer<MDesktopEntry> installedApplicationsEntry(new MDesktopEntry(QString(APPLICATIONS_DIRECTORY) + "test.desktop"));
@@ -629,27 +695,52 @@ void Ut_Launcher::testSetOperationErrorWhenButtonHasPlaceholder()
     QCOMPARE(gLauncherButtonStub->stubLastCallTo("setState").parameter<LauncherButtonModel::State>(0), LauncherButtonModel::Broken);
 }
 
+void Ut_Launcher::testConvertingToPlaceholderWhenButtonIsRemovedAndInstallerExtraRemains_data()
+{
+    QTest::addColumn<QString>("packageState");
+    QTest::addColumn<bool>("isInvalid");
+    QTest::addColumn<int>("preButtonCount");
+    QTest::addColumn<int>("postButtonCount");
+    QTest::addColumn<int>("updateFromDesktopEntryCount");
+
+    QTest::newRow("Broken state") << "broken" << false << (BUTTONS_PER_PAGE - 1) << BUTTONS_PER_PAGE << 1;
+    QTest::newRow("Installed state") << "installed" << false << (BUTTONS_PER_PAGE - 1) << (BUTTONS_PER_PAGE - 1) << 0;
+    QTest::newRow("Invalid entry") << "installed" << true << (BUTTONS_PER_PAGE - 1) << (BUTTONS_PER_PAGE - 1) << 0;
+}
+
 void Ut_Launcher::testConvertingToPlaceholderWhenButtonIsRemovedAndInstallerExtraRemains()
 {
+    QFETCH(QString, packageState);
+    QFETCH(bool, isInvalid);
+    QFETCH(int, preButtonCount);
+    QFETCH(int, postButtonCount);
+    QFETCH(int, updateFromDesktopEntryCount);
+
+    mDesktopEntryValues.insert("X-MeeGo/PackageState", packageState);
+
     QSharedPointer<MDesktopEntry> installExtraEntry(new MDesktopEntry("installer-extra/testRemoveInstallExtra.desktop"));
     QSharedPointer<MDesktopEntry> applicationsEntry(new MDesktopEntry("applications/testRemoveInstallExtra.desktop"));
 
-    addButtonsToLauncher(BUTTONS_PER_PAGE-1);
+    addButtonsToLauncher(preButtonCount);
+
     // add a new placeholder button
     launcher->placeholderButton(installExtraEntry);
     launcher->addLauncherButton(applicationsEntry);
 
-    QCOMPARE(launcher->model()->launcherPages().at(0)->model()->launcherButtons().count(), BUTTONS_PER_PAGE);
+    QCOMPARE(launcher->model()->launcherPages().at(0)->model()->launcherButtons().count(), preButtonCount + 1);
 
     gApplicationPackageMonitorStub->stubSetReturnValue("isInstallerExtraEntry", false);
     gApplicationPackageMonitorStub->stubSetReturnValue("toInstallerExtraEntryPath", installExtraEntry->fileName());
     gLauncherButtonStub->stubSetReturnValue("desktopEntry", applicationsEntry->fileName());
+    gLauncherDataStoreStub->stubSetReturnValue("isDesktopEntryKnownToBeInvalid", isInvalid);
     launcher->removeLauncherButton(applicationsEntry->fileName());
 
     // Nothing removed, since installer-extra entry still exists
-    QCOMPARE(launcher->model()->launcherPages().at(0)->model()->launcherButtons().count(), BUTTONS_PER_PAGE);
-    QCOMPARE(gLauncherButtonStub->stubCallCount("updateFromDesktopEntry"), 1);
-    QCOMPARE(gLauncherButtonStub->stubLastCallTo("updateFromDesktopEntry").parameter<const QSharedPointer<MDesktopEntry> >(0)->fileName(), installExtraEntry->fileName());
+    QCOMPARE(launcher->model()->launcherPages().at(0)->model()->launcherButtons().count(), postButtonCount);
+    QCOMPARE(gLauncherButtonStub->stubCallCount("updateFromDesktopEntry"), updateFromDesktopEntryCount);
+    if (updateFromDesktopEntryCount > 0) {
+        QCOMPARE(gLauncherButtonStub->stubLastCallTo("updateFromDesktopEntry").parameter<const QSharedPointer<MDesktopEntry> >(0)->fileName(), installExtraEntry->fileName());
+    }
 }
 
 void Ut_Launcher::testRemovingLauncherButtonPlaceholderWhenInstallExtraEntryIsRemoved()
@@ -774,7 +865,7 @@ void Ut_Launcher::testThatLauncherIconIsRemovedWhenApplicationUninstallProgressI
     QSharedPointer<MDesktopEntry> uninstallableApplicationsEntry(new MDesktopEntry(QString(APPLICATIONS_DIRECTORY) + "uninstallableApp.desktop"));
 
     gApplicationPackageMonitorStub->stubSetReturnValue("isInstallerExtraEntry", true);
-
+    gApplicationPackageMonitorStub->stubSetReturnValue("toApplicationsEntryPath", uninstallableApplicationsEntry->fileName());
     QHash<QString, QVariant> dataForAllDesktopEntries;
     dataForAllDesktopEntries.insert(uninstallableApplicationsEntry->fileName(), QVariant("launcher/0/0"));
     gLauncherDataStoreStub->stubSetReturnValue("dataForAllDesktopEntries", dataForAllDesktopEntries);
@@ -784,6 +875,26 @@ void Ut_Launcher::testThatLauncherIconIsRemovedWhenApplicationUninstallProgressI
     launcher->updateButtonState(uninstallableInstallerExtraEntry, "testApp", ApplicationPackageMonitor::Uninstalling, true);
 
     QCOMPARE(launcher->model()->launcherPages().count(), 0);
+    QCOMPARE(launcher->uninstalling.at(0), uninstallableApplicationsEntry->fileName());
+    QCOMPARE(launcher->uninstalling.indexOf(uninstallableApplicationsEntry->fileName()), 0);
+}
+
+void Ut_Launcher::testThatApplicationIsRemovedFromCurrentlyUninstallingWhenApplicationUninstallationIsCompleted()
+{
+    QSharedPointer<MDesktopEntry> uninstallableInstallerExtraEntry(new MDesktopEntry(INSTALLER_EXTRA_PATH + "uninstallableApp.desktop"));
+    QSharedPointer<MDesktopEntry> uninstallableApplicationsEntry(new MDesktopEntry(QString(APPLICATIONS_DIRECTORY) + "uninstallableApp.desktop"));
+
+    gApplicationPackageMonitorStub->stubSetReturnValue("isInstallerExtraEntry", true);
+    gApplicationPackageMonitorStub->stubSetReturnValue("toApplicationsEntryPath", uninstallableApplicationsEntry->fileName());
+    launcher->uninstalling.append(uninstallableApplicationsEntry->fileName());
+    QHash<QString, QVariant> dataForAllDesktopEntries;
+    gLauncherDataStoreStub->stubSetReturnValue("dataForAllDesktopEntries", dataForAllDesktopEntries);
+    launcher->updatePagesFromDataStore();
+
+    launcher->updateButtonState(uninstallableInstallerExtraEntry, "testApp", ApplicationPackageMonitor::Uninstalled, true);
+
+    QCOMPARE(launcher->model()->launcherPages().count(), 0);
+    QCOMPARE((launcher->uninstalling.indexOf(uninstallableApplicationsEntry->fileName()) < 0), true);
 }
 
 void Ut_Launcher::testWhenLauncherPageCreatedThenPruningConnectedToButtonRemoval()
@@ -813,6 +924,92 @@ void Ut_Launcher::testPruningWithButtonRemoved()
     launcher->prunePage("testApp00.desktop");
     QCOMPARE(gLauncherDataStoreStub->stubCallCount("removeDataForDesktopEntry"), 1);
     QCOMPARE(gLauncherDataStoreStub->stubLastCallTo("removeDataForDesktopEntry").parameter<QString>(0), QString("testApp00.desktop"));
+}
+
+void Ut_Launcher::testUpdateLauncherButtonWithoutDatastore()
+{
+    // Initialize launcher with two buttons of which one is in installer-extra folder
+    QString installerExtraButtonEntry = INSTALLER_EXTRA_PATH + "testApp2.desktop";
+    QString applicationsButtonEntry = QString(APPLICATIONS_DIRECTORY) + "testApp1.desktop";
+
+    QHash<QString, QVariant> dataForAllDesktopEntries;
+    dataForAllDesktopEntries.insert(applicationsButtonEntry, QVariant("launcher/0/0"));
+    dataForAllDesktopEntries.insert(installerExtraButtonEntry, QVariant("launcher/0/1"));
+    gLauncherDataStoreStub->stubSetReturnValue("dataForAllDesktopEntries", dataForAllDesktopEntries);
+    launcher->updatePagesFromDataStore();
+
+    // Remove datastore from launcher
+    launcher->setLauncherDataStore(NULL);
+
+    QList<QString> entries;
+    entries << applicationsButtonEntry << installerExtraButtonEntry;
+    gLauncherButtonStub->stubSetReturnValueList("desktopEntry", entries);
+
+    gApplicationPackageMonitorStub->stubSetReturnValue("isInstallerExtraEntry", true);
+
+    QSharedPointer<MDesktopEntry> updateButtonEntry(new MDesktopEntry(QString(APPLICATIONS_DIRECTORY) + "testApp2.desktop"));
+    launcher->updateLauncherButton(updateButtonEntry);
+
+    // Verify that no datastore-related functions were called
+    QCOMPARE(gLauncherDataStoreStub->stubCallCount("removeDataForDesktopEntry"), 0);
+    QCOMPARE(gLauncherDataStoreStub->stubCallCount("updateDataForDesktopEntry"), 0);
+}
+
+void Ut_Launcher::testDatastoreFunctionsDontCrashWithoutDatastore()
+{
+    QString app1 = QString(APPLICATIONS_DIRECTORY) + "testApp1.desktop";
+    QString app2 = QString(APPLICATIONS_DIRECTORY) + "testApp2.desktop";
+
+    // Initialize the launcher with some buttons
+    QHash<QString, QVariant> dataForAllDesktopEntries;
+    dataForAllDesktopEntries.insert(app1, QVariant("launcher/0/0"));
+    dataForAllDesktopEntries.insert(app2, QVariant("launcher/1/0"));
+    gLauncherDataStoreStub->stubSetReturnValue("dataForAllDesktopEntries", dataForAllDesktopEntries);
+    launcher->updatePagesFromDataStore();
+
+    // Remove datastore from launcher
+    launcher->setLauncherDataStore(NULL);
+
+    // Call some datastore-related functions
+    launcher->removeButtonPlacementFromStore(app1);
+    launcher->updateButtonPlacementInStore(app2);
+    Launcher::Placement placement = launcher->entryPlacementInDatastore(app2);
+
+    // Verify that no datastore functions were called
+    QCOMPARE(gLauncherDataStoreStub->stubCallCount("removeDataForDesktopEntry"), 0);
+    QCOMPARE(gLauncherDataStoreStub->stubCallCount("updateDataForDesktopEntry"), 0);
+    QCOMPARE(gLauncherDataStoreStub->stubCallCount("dataForAllDesktopEntry"), 0);
+}
+
+void Ut_Launcher::testRecoveringFromDuplicatePlacements()
+{
+    QHash<QString, QVariant> dataForAllDesktopEntries;
+    dataForAllDesktopEntries.insert("normalPlacement1", QVariant("launcher/0/0"));
+    dataForAllDesktopEntries.insert("duplicatePlacement1", QVariant("launcher/0/1"));
+    dataForAllDesktopEntries.insert("duplicatePlacement2", QVariant("launcher/0/1"));
+    dataForAllDesktopEntries.insert("normalPlacement2", QVariant("launcher/0/2"));
+    gLauncherDataStoreStub->stubSetReturnValue("dataForAllDesktopEntries", dataForAllDesktopEntries);
+
+    // Fake a directory change notification
+    emit directoryChanged(APPLICATIONS_DIRECTORY);
+
+    // All buttons should have been added
+    QCOMPARE(buttonsCount(), 4);
+}
+
+void Ut_Launcher::testCreatingButtonMapCorrectlyWithDuplicatePlacements()
+{
+    QHash<QString, QVariant> dataForAllDesktopEntries;
+    dataForAllDesktopEntries.insert("normalPlacement1", QVariant("launcher/0/0"));
+    dataForAllDesktopEntries.insert("duplicatePlacement1", QVariant("launcher/0/1"));
+    dataForAllDesktopEntries.insert("duplicatePlacement2", QVariant("launcher/0/1"));
+    dataForAllDesktopEntries.insert("normalPlacement2", QVariant("launcher/0/2"));
+
+    QMap<Launcher::Placement, QString> map = launcher->createPlacementMap(dataForAllDesktopEntries);
+    QCOMPARE(map.key(QString("normalPlacement1")).position, 0);
+    QCOMPARE(map.key(QString("duplicatePlacement1")).position, 1);
+    QCOMPARE(map.key(QString("normalPlacement2")).position, 2);
+    QCOMPARE(map.key(QString("duplicatePlacement2")).position, 3);
 }
 
 QTEST_MAIN(Ut_Launcher)

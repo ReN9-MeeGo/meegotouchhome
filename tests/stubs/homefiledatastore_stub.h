@@ -37,10 +37,10 @@ class HomeFileDataStoreStub : public StubBase {
   virtual void remove(const QString &key);
   virtual void clear();
   virtual bool contains(const QString &key) const;
-  virtual bool isReadable() const;
-  virtual bool isWritable() const;
   virtual bool createValues(const QHash<QString, QVariant> &values);
   virtual void takeSnapshot();
+  virtual void setSyncDisabled(bool disabled);
+  virtual void sync();
 };
 
 // 2. IMPLEMENT STUB
@@ -96,16 +96,6 @@ bool HomeFileDataStoreStub::contains(const QString &key) const {
   return stubReturnValue<bool>("contains");
 }
 
-bool HomeFileDataStoreStub::isReadable() const {
-  stubMethodEntered("isReadable");
-  return stubReturnValue<bool>("isReadable");
-}
-
-bool HomeFileDataStoreStub::isWritable() const {
-  stubMethodEntered("isWritable");
-  return stubReturnValue<bool>("isWritable");
-}
-
 bool HomeFileDataStoreStub::createValues(const QHash<QString, QVariant> &values) {
   QList<ParameterBase*> params;
   params.append( new Parameter<QHash<QString, QVariant> >(values));
@@ -117,6 +107,17 @@ void HomeFileDataStoreStub::takeSnapshot() {
   stubMethodEntered("takeSnapshot");
 }
 
+void HomeFileDataStoreStub::setSyncDisabled(bool disabled)
+{
+    QList<ParameterBase*> params;
+    params.append( new Parameter<bool>(disabled));
+    stubMethodEntered("setSyncDisabled", params);
+}
+
+void HomeFileDataStoreStub::sync()
+{
+    stubMethodEntered("sync");
+}
 
 
 // 3. CREATE A STUB INSTANCE
@@ -161,20 +162,22 @@ bool HomeFileDataStore::contains(const QString &key) const {
   return gHomeFileDataStoreStub->contains(key);
 }
 
-bool HomeFileDataStore::isReadable() const {
-  return gHomeFileDataStoreStub->isReadable();
-}
-
-bool HomeFileDataStore::isWritable() const {
-  return gHomeFileDataStoreStub->isWritable();
-}
-
 bool HomeFileDataStore::createValues(const QHash<QString, QVariant> &values) {
   return gHomeFileDataStoreStub->createValues(values);
 }
 
 void HomeFileDataStore::takeSnapshot() {
   gHomeFileDataStoreStub->takeSnapshot();
+}
+
+void HomeFileDataStore::setSyncDisabled(bool disabled)
+{
+    gHomeFileDataStoreStub->setSyncDisabled(disabled);
+}
+
+void HomeFileDataStore::sync()
+{
+    gHomeFileDataStoreStub->sync();
 }
 
 

@@ -67,7 +67,8 @@ public:
         Updateable,
         Installing,
         Downloading,
-        Uninstalling
+        Uninstalling,
+        Uninstalled
     };
 
     /*!

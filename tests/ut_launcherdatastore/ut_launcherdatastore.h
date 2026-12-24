@@ -56,6 +56,7 @@ private slots:
     void testValidatingPreviouslyAddedDesktopEntiesOnStartUp();
     void testGettingInvalidatingSignalForValidEntry();
     void testGettingInvalidatingSignalsForMultipleValidEntries();
+    void testPruningNonExistentInvalidEntriesFromInvalidEntriesList();
 
 private:
     // MApplication

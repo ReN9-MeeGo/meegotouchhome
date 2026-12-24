@@ -41,7 +41,6 @@ class LauncherStub : public StubBase {
   virtual bool updateLauncherButton(const QSharedPointer<MDesktopEntry> &desktopEntry);
   virtual void updatePagesFromDataStore();
   virtual Launcher::Placement entryPlacementInDatastore(const QString &desktopEntryPath);
-  virtual void addNewLauncherButtonToPages(const QString &desktopEntryPath, QList<QSharedPointer<LauncherPage> > &pages);
   virtual Launcher::Placement appendButtonToPages(QSharedPointer<LauncherButton> button, QList<QSharedPointer<LauncherPage> > &pages);
   virtual Launcher::Placement buttonPlacement(const QString &desktopEntryFile);
   virtual void addDesktopEntriesWithKnownPlacements(QList<QSharedPointer<LauncherPage> > &pages);
@@ -58,6 +57,7 @@ class LauncherStub : public StubBase {
   virtual int pageIndex(LauncherPage *page);
   virtual void updateProgress(const QString& desktopEntryPath, int already, int total);
   virtual LauncherButtonModel::State buttonStateFromPackageState(ApplicationPackageMonitor::PackageState);
+  virtual QSharedPointer<LauncherPage> pageForNewButton(QList<QSharedPointer<LauncherPage> > &pages);
   virtual void prunePage(const QString &removedEntry);
 };
 
@@ -145,11 +145,11 @@ Launcher::Placement LauncherStub::entryPlacementInDatastore(const QString &deskt
   return stubReturnValue<Launcher::Placement>("entryPlacementInDatastore");
 }
 
-void LauncherStub::addNewLauncherButtonToPages(const QString &desktopEntryPath, QList<QSharedPointer<LauncherPage> > &pages) {
-  QList<ParameterBase*> params;
-  params.append( new Parameter<QString>(desktopEntryPath));
-  params.append( new Parameter<QList<QSharedPointer<LauncherPage> > >(pages));
-  stubMethodEntered("addNewLauncherButtonToPages",params);
+QSharedPointer<LauncherPage> LauncherStub::pageForNewButton(QList<QSharedPointer<LauncherPage> > &pages) {
+    QList<ParameterBase*> params;
+    params.append( new Parameter<QList<QSharedPointer<LauncherPage> > >(pages));
+    stubMethodEntered("pageForNewButton",params);
+    return stubReturnValue<QSharedPointer<LauncherPage> >("pageForNewButton");
 }
 
 Launcher::Placement LauncherStub::appendButtonToPages(QSharedPointer<LauncherButton> button, QList<QSharedPointer<LauncherPage> > &pages) {
@@ -211,7 +211,7 @@ void LauncherStub::updateButtonPlacementsOnPage(LauncherPage *page) {
   params.append( new Parameter<LauncherPage*>(page));
   stubMethodEntered("updateButtonPlacementOnPage",params);
 }
-  
+
 void LauncherStub::updateButtonPlacementInStore(const QString &desktopEntryPath) {
   QList<ParameterBase*> params;
   params.append( new Parameter<QString>(desktopEntryPath));
@@ -334,8 +334,8 @@ Launcher::Placement Launcher::entryPlacementInDatastore(const QString &desktopEn
   return gLauncherStub->entryPlacementInDatastore(desktopEntryPath);
 }
 
-void Launcher::addNewLauncherButtonToPages(const QString &desktopEntryPath, QList<QSharedPointer<LauncherPage> > &pages) {
-  gLauncherStub->addNewLauncherButtonToPages(desktopEntryPath, pages);
+QSharedPointer<LauncherPage> Launcher::pageForNewButton(QList<QSharedPointer<LauncherPage> > &pages) {
+  return gLauncherStub->pageForNewButton(pages);
 }
 
 Launcher::Placement Launcher::appendButtonToPages(QSharedPointer<LauncherButton> button, QList<QSharedPointer<LauncherPage> > &pages) {

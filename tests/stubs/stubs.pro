@@ -32,7 +32,8 @@ INSTALL_HEADERS += \
   transformlayoutanimation_stub.h \
   windowinfo_stub.h \
   x11wrapper_stub.h \
-  xeventlistener_stub.h
+  xeventlistener_stub.h \
+  launcherpage_stub.h
 
 # Input
 headers.path += /usr/include/meegotouchhome/stubs

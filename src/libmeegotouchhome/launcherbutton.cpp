@@ -30,7 +30,8 @@ M_REGISTER_WIDGET(LauncherButton)
 #include "homewindowmonitor.h"
 
 LauncherButton::LauncherButton(const QSharedPointer<MDesktopEntry> &entry, MWidget *parent, LauncherButtonModel *model) :
-        MButton(parent, model)
+        MButton(parent, model),
+        stateBeforeLaunch(LauncherButtonModel::Installed)
 {
     init();
 
@@ -68,6 +69,8 @@ void LauncherButton::launch()
     if (model()->buttonState() == LauncherButtonModel::Installed) {
         enableLaunchingState();
 
+        // Make sure the action is up to date since the handler for the .desktop file may have changed
+        action = LauncherAction(model()->desktopEntry());
         action.trigger();
     } else if (model()->buttonState() == LauncherButtonModel::Broken) {
         enableLaunchingState();
@@ -86,26 +89,18 @@ void LauncherButton::launch()
     }
 }
 
-void LauncherButton::windowOnTopOfHome(const WindowInfo &window)
-{
-    QSet<Atom> unaffectingTypes = QSet<Atom>() << WindowInfo::NotificationAtom << WindowInfo::MenuAtom;
-    if (window.types().toSet().intersect(unaffectingTypes).isEmpty()) {
-        disableLaunchingState();
-    }
-}
-
 void LauncherButton::enableLaunchingState()
 {
     stateBeforeLaunch = model()->buttonState();
     model()->setButtonState(LauncherButtonModel::Launching);
-    connect(HomeWindowMonitor::instance(), SIGNAL(anyWindowOnTopOfOwnWindow(WindowInfo)), SLOT(windowOnTopOfHome(WindowInfo)));
+    connect(HomeWindowMonitor::instance(), SIGNAL(mainWindowFullyObscured()), this, SLOT(disableLaunchingState()));
     launchStateResetTimer.start(model()->launchTimeout());
 }
 
 void LauncherButton::disableLaunchingState()
 {
     launchStateResetTimer.stop();
-    disconnect(HomeWindowMonitor::instance(), SIGNAL(anyWindowOnTopOfOwnWindow(WindowInfo)), this, SLOT(windowOnTopOfHome(WindowInfo)));
+    disconnect(HomeWindowMonitor::instance(), SIGNAL(mainWindowFullyObscured()), this, SLOT(disableLaunchingState()));
     model()->setButtonState(stateBeforeLaunch);
     setActive(true);
 }

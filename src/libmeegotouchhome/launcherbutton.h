@@ -140,16 +140,10 @@ protected slots:
     virtual void updateData(const QList<const char *>& modifications);
     //! \reimp_end
 
-private slots:
     /*!
      * Attempts to launch the configured object.
      */
-    void launch();
-
-    /*!
-     * Handles window on top of home window.
-     */
-    void windowOnTopOfHome(const WindowInfo &window);
+    virtual void launch();
 
 private:
     /*!

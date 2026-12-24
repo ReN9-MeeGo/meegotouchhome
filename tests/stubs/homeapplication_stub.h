@@ -34,6 +34,7 @@ public:
     virtual bool x11EventFilter(XEvent *event);
     virtual void sendStartupNotifications();
     virtual QVariant lockedOrientation();
+    virtual bool notify(QObject *receiver, QEvent *e);
 };
 
 // 2. IMPLEMENT STUB
@@ -80,6 +81,15 @@ QVariant HomeApplicationStub::lockedOrientation()
     return stubReturnValue<QVariant>("lockedOrientation");
 }
 
+bool HomeApplicationStub::notify(QObject *receiver, QEvent *e)
+{
+    QList<ParameterBase *> params;
+    params.append(new Parameter<QObject * >(receiver));
+    params.append(new Parameter<QEvent * >(e));
+    stubMethodEntered("notify", params);
+    return stubReturnValue<bool>("notify");
+}
+
 // 3. CREATE A STUB INSTANCE
 HomeApplicationStub gDefaultHomeApplicationStub;
 HomeApplicationStub *gHomeApplicationStub = &gDefaultHomeApplicationStub;
@@ -119,6 +129,11 @@ void HomeApplication::sendStartupNotifications()
 QVariant HomeApplication::lockedOrientation() const
 {
     return gHomeApplicationStub->lockedOrientation();
+}
+
+bool HomeApplication::notify(QObject *receiver, QEvent *e)
+{
+    return gHomeApplicationStub->notify(receiver, e);
 }
 
 

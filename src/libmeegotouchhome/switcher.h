@@ -46,7 +46,7 @@ public:
     /*!
      * Destroys the Switcher.
      */
-    ~Switcher();
+    virtual ~Switcher();
 
     /*!
      * Handles an X event if it is related to the Switcher.

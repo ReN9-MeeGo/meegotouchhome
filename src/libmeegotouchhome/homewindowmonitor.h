@@ -53,6 +53,10 @@ public:
     //! Returns true if Home is highest window excluding windows defined by ignoredWindows
     bool isHomeWindowOnTop(QSet<Atom> ignoredWindows) const;
 
+signals:
+    //! Sent immediately when the main window gets fully obscured
+    void mainWindowFullyObscured();
+
 protected:
     /*!
      * Constructor.

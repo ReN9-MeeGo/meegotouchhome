@@ -174,7 +174,7 @@ void Ut_LauncherDataStore::init()
 }
 
 void Ut_LauncherDataStore::cleanup()
-{    
+{
 }
 
 QString fileNameWithPath(const QString &fileName, const QString &directoryName = QString(APPLICATIONS_DIRECTORY))
@@ -203,6 +203,11 @@ void Ut_LauncherDataStore::testAddingDesktopEntryFiles()
     LauncherDataStore dataStore(new MockDataStore, QStringList() << APPLICATIONS_DIRECTORY);
 
     QStringList addedEntries;
+    for (int i = 0; i < 2; i++) {
+        QString entry = QString("testGroup%1.directory").arg(i);
+        addedEntries.append(fileNameWithPath(entry));
+        addDesktopEntry(entry, "Directory");
+    }
     for (int i = 0; i < 4; i++) {
         QString entry = QString("testApplication%1.desktop").arg(i);
         addedEntries.append(fileNameWithPath(entry));
@@ -215,8 +220,8 @@ void Ut_LauncherDataStore::testAddingDesktopEntryFiles()
     dataStore.updateDesktopEntryFiles();
 
     QHash<QString, QVariant> data = dataStore.dataForAllDesktopEntries();
-    QCOMPARE(data.count(), 4);
-    QCOMPARE(spyDesktopEntryAdded.count(), 4);
+    QCOMPARE(data.count(), 6);
+    QCOMPARE(spyDesktopEntryAdded.count(), 6);
     while (spyDesktopEntryAdded.count() > 0) {
         QString expectedEntry = spyDesktopEntryAdded.takeFirst().at(0).value<QSharedPointer<MDesktopEntry> >()->fileName();
         QCOMPARE(addedEntries.removeOne(expectedEntry), true);
@@ -225,6 +230,8 @@ void Ut_LauncherDataStore::testAddingDesktopEntryFiles()
 
 void Ut_LauncherDataStore::testRemovingDesktopEntryFiles()
 {
+    addDesktopEntry("testGroup1.directory", "Directory");
+    addDesktopEntry("testGroup2.directory", "Directory");
     addDesktopEntry("testApplication1.desktop", "Application");
     addDesktopEntry("testApplication2.desktop", "Application");
     addDesktopEntry("testApplication3.desktop", "Application");
@@ -235,7 +242,7 @@ void Ut_LauncherDataStore::testRemovingDesktopEntryFiles()
     dataStore.updateDesktopEntryFiles();
 
     QHash<QString, QVariant> data = dataStore.dataForAllDesktopEntries();
-    QCOMPARE(data.count(), 4);
+    QCOMPARE(data.count(), 6);
 
     // Updating the desktop entry directory should be reflected in the data
     removeDesktopEntries();
@@ -246,11 +253,13 @@ void Ut_LauncherDataStore::testRemovingDesktopEntryFiles()
     data = dataStore.dataForAllDesktopEntries();
     QCOMPARE(data.count(), 1);
     QCOMPARE(data.contains(fileNameWithPath("testApplication.desktop")), true);
-    QCOMPARE(spyDesktopEntryRemoved.count(), 4);
+    QCOMPARE(spyDesktopEntryRemoved.count(), 6);
     QCOMPARE(spyDesktopEntryRemoved.takeFirst().at(0).toString(), QString(fileNameWithPath("testApplication1.desktop")));
     QCOMPARE(spyDesktopEntryRemoved.takeFirst().at(0).toString(), QString(fileNameWithPath("testApplication2.desktop")));
     QCOMPARE(spyDesktopEntryRemoved.takeFirst().at(0).toString(), QString(fileNameWithPath("testApplication3.desktop")));
     QCOMPARE(spyDesktopEntryRemoved.takeFirst().at(0).toString(), QString(fileNameWithPath("testApplication4.desktop")));
+    QCOMPARE(spyDesktopEntryRemoved.takeFirst().at(0).toString(), QString(fileNameWithPath("testGroup1.directory")));
+    QCOMPARE(spyDesktopEntryRemoved.takeFirst().at(0).toString(), QString(fileNameWithPath("testGroup2.directory")));
 }
 
 void Ut_LauncherDataStore::testUpdatingDesktopFilesFiltersDesktopEntries()
@@ -497,11 +506,14 @@ void Ut_LauncherDataStore::testNotReprocessingInvalidEntry()
     dataStore.updateDesktopEntryFiles();
     QCOMPARE(dataStore.isDesktopEntryKnownToBeInvalid(fileNameWithPath("notShowInMeeGoApplication.desktop")), true);
     desktopEntryFileName.clear();
+    QSignalSpy spyDesktopEntryRemoved(&dataStore, SIGNAL(desktopEntryRemoved(QString)));
 
     dataStore.updateDesktopEntryFiles();
 
     // Entry should not be found from list of created MDesktopEntry's
     QVERIFY(!desktopEntryFileName.key(fileNameWithPath("notShowInMeeGoApplication.desktop"), NULL));
+    QCOMPARE(spyDesktopEntryRemoved.count(), 1);
+    QCOMPARE(spyDesktopEntryRemoved.at(0).at(0).toString(), fileNameWithPath("notShowInMeeGoApplication.desktop"));
 }
 
 void Ut_LauncherDataStore::testUpdatingMultipleEntries()
@@ -540,12 +552,16 @@ void Ut_LauncherDataStore::testValidatingPreviouslyAddedDesktopEntiesOnStartUp()
     mockStore->createValue(LauncherDataStore::entryPathToKey(validDesktopEntryPath), QVariant("validData"));
 
     LauncherDataStore dataStore(mockStore, QStringList() << APPLICATIONS_DIRECTORY);
+    QSignalSpy spyDesktopEntryRemoved(&dataStore, SIGNAL(desktopEntryRemoved(QString)));
     dataStore.updateDesktopEntryFiles();
 
     // Verify that invalid entry was removed when datastore when desktop entries were processed
     QCOMPARE(mockStore->allKeys().count(), 1);
     QCOMPARE(mockStore->value(LauncherDataStore::entryPathToKey(invalidDesktopEntryPath)), QVariant());
     QCOMPARE(mockStore->value(LauncherDataStore::entryPathToKey(validDesktopEntryPath)).toString(), QString("validData"));
+
+    QCOMPARE(spyDesktopEntryRemoved.count(), 1);
+    QCOMPARE(spyDesktopEntryRemoved.at(0).at(0).toString(), invalidDesktopEntryPath);
 }
 
 void Ut_LauncherDataStore::testGettingInvalidatingSignalForValidEntry()
@@ -626,6 +642,27 @@ void Ut_LauncherDataStore::testGettingInvalidatingSignalsForMultipleValidEntries
     dataStore.removeNextPendingInvalidEntry();
     // Verify that entry was processed as valid
     QCOMPARE(spyDesktopEntryChanged.count(), 2);
+}
+
+void Ut_LauncherDataStore::testPruningNonExistentInvalidEntriesFromInvalidEntriesList()
+{
+    QString invalidDesktopEntry = "testApplication1.desktop";
+    desktopEntryHasInvalidNotation.insert(invalidDesktopEntry);
+    addDesktopEntry(invalidDesktopEntry, "Application");
+    QString validDesktopEntry = "testApplication2.desktop";
+    addDesktopEntry(validDesktopEntry, "Application");
+
+    LauncherDataStore dataStore(new MockDataStore, QStringList() << APPLICATIONS_DIRECTORY);
+
+    dataStore.updateDesktopEntryFiles();
+
+    // Remove the invalid entry
+    removeDesktopEntries();
+    addDesktopEntry(validDesktopEntry, "Application");
+
+    dataStore.updateDesktopEntryFiles();
+
+    QCOMPARE(dataStore.invalidEntries.isEmpty(), true);
 }
 
 QTEST_APPLESS_MAIN(Ut_LauncherDataStore)

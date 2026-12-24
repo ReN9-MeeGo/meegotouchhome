@@ -79,11 +79,21 @@ public:
      */
     QVariant lockedOrientation() const;
 
+    //! \reimp
+    bool notify(QObject *receiver, QEvent *e);
+    //! \reimp_end
+
 signals:
     /*!
-     * \brief A Signal to request launcher focus on specific launcher application
+     * \brief A signal to request launcher focus on specific launcher application
      */
      void focusToLauncherAppRequested(const QString &fileEntryPath);
+
+     /*!
+      * Emitted when user activity starts, or some time has passed since last user activity
+      * \param activity true if user activity started, false if stopped
+      */
+     void userActivityStateChanged(bool activity = false);
 
 #ifdef BENCHMARKS_ON
     void startBenchmarking();
@@ -135,6 +145,9 @@ private:
     //! Listener objects that are to be removed from listening to X events.
     //! Once a listener is on this list, it won't receive any X events any more.
     QList<XEventListener*> toBeRemovedEventListeners;
+
+    //! Timer for signaling the end of user activity
+    QTimer userActivityTimer;
 
 #ifdef UNIT_TEST
     friend class Ut_HomeApplication;

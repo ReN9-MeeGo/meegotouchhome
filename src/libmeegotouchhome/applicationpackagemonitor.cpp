@@ -22,9 +22,9 @@
 #include <QDBusConnection>
 #include <mdesktopentry.h>
 
-static const QString PACKAGE_MANAGER_DBUS_SERVICE="com.nokia.package_manager";
-static const QString PACKAGE_MANAGER_DBUS_PATH="/com/nokia/package_manager";
-static const QString PACKAGE_MANAGER_DBUS_INTERFACE="com.nokia.package_manager";
+static const QString PACKAGE_MANAGER_DBUS_SERVICE = "com.nokia.package_manager";
+static const QString PACKAGE_MANAGER_DBUS_PATH = "/com/nokia/package_manager";
+static const QString PACKAGE_MANAGER_DBUS_INTERFACE = "com.nokia.package_manager";
 
 static const QString OPERATION_INSTALL = "Install";
 static const QString OPERATION_UNINSTALL = "Uninstall";
@@ -81,7 +81,10 @@ void ApplicationPackageMonitor::packageRemoved(const QString &desktopEntryPath)
         }
     }
 
-    knownPackages.remove(packageName);
+    if (knownPackages.value(packageName).state != Uninstalling) {
+        // Remove the package from known packages unless the state was Uninstalling - in this case the mapping is still needed
+        knownPackages.remove(packageName);
+    }
 
     emit installExtraEntryRemoved(desktopEntryPath);
 }
@@ -102,7 +105,6 @@ void ApplicationPackageMonitor::packageDownloadProgress(const QString &operation
     QString desktopEntryPath = knownPackages.value(packageName).desktopEntryPath;
 
     if (isValidOperation(desktopEntryPath, operation)) {
-
         // No need to emit the package state update signal if the state hasn't changed
         if (knownPackages[packageName].state != Downloading) {
             const QSharedPointer<MDesktopEntry> entry(new MDesktopEntry(desktopEntryPath));
@@ -126,7 +128,6 @@ void ApplicationPackageMonitor::packageOperationProgress(const QString &operatio
     QString desktopEntryPath = knownPackages.value(packageName).desktopEntryPath;
 
     if (isValidOperation(desktopEntryPath, operation)) {
-
         // No need to emit the package state update signal if the state hasn't changed
         if (knownPackages.value(packageName).state != Installing) {
             const QSharedPointer<MDesktopEntry> entry(new MDesktopEntry(desktopEntryPath));
@@ -164,20 +165,34 @@ void ApplicationPackageMonitor::packageOperationComplete(const QString &operatio
 
     QString desktopEntryPath = knownPackages.value(packageName).desktopEntryPath;
 
-    if (!isValidOperation(desktopEntryPath, operation)) {
+    if (!isValidOperation(desktopEntryPath, operation)
+        && operation.compare(OPERATION_UNINSTALL, Qt::CaseInsensitive) != 0) {
         return;
     }
 
     const QSharedPointer<MDesktopEntry> entry(new MDesktopEntry(desktopEntryPath));
 
-    PackageState packageState;
-    if (!error.isEmpty()) {
-        packageState = Broken;
+    if (error.isEmpty()) {
+        bool wasUninstalling = operation.compare(OPERATION_UNINSTALL, Qt::CaseInsensitive) == 0;
+
+        // When no error occurred, the uninstall operation should lead to uninstalled state and others to installed state
+        PackageState packageState = wasUninstalling ? Uninstalled : Installed;
+        emit packageStateUpdated(entry, packageName, packageState, isPackageRemovable(entry.data()));
+
+        if (wasUninstalling) {
+            // When uninstallation is complete, remove the package from known packages
+            knownPackages.remove(packageName);
+        } else {
+            // When any other operation is complete, store the package state
+            knownPackages[packageName].state = packageState;
+        }
     } else {
-        packageState = Installed;
+        // When an error occurred, the install operation should lead to uninstalled state and others to installed state
+        knownPackages[packageName].state = operation.compare(OPERATION_INSTALL, Qt::CaseInsensitive) == 0 ? Uninstalled : Installed;
+
+        // However, check the actual state on the basis of the extra desktop file
+        updatePackageState(entry);
     }
-    emit packageStateUpdated(entry, packageName, packageState, isPackageRemovable(entry.data()));
-    knownPackages[packageName].state = packageState;
 }
 
 bool ApplicationPackageMonitor::isValidOperation(const QString &desktopEntryPath, const QString &operation)
@@ -203,11 +218,16 @@ void ApplicationPackageMonitor::updatePackageState(const QSharedPointer<MDesktop
 {
     QString packageName = entry->value(ExtraDirWatcher::DESKTOP_ENTRY_GROUP_MEEGO, ExtraDirWatcher::DESKTOP_ENTRY_KEY_PACKAGE_NAME);
     QString packageStateString = entry->value(ExtraDirWatcher::DESKTOP_ENTRY_GROUP_MEEGO, ExtraDirWatcher::DESKTOP_ENTRY_KEY_PACKAGE_STATE);
+    QString packageHadError = entry->value(ExtraDirWatcher::DESKTOP_ENTRY_GROUP_MEEGO, ExtraDirWatcher::DESKTOP_ENTRY_KEY_PACKAGE_HAD_ERROR);
 
     if (!packageName.isEmpty()) {
         PackageState packageState = Installable;
         if (packageStateString == PACKAGE_STATE_INSTALLED) {
-            packageState = Installed;
+            if (knownPackages[packageName].state == Uninstalling) {
+                return;
+            } else {
+                packageState = Installed;
+            }
         } else if (packageStateString == PACKAGE_STATE_BROKEN) {
             // NB#264571: Not reacting to desktop entry changes when currently installing package changes to broken
             if (knownPackages[packageName].state == Installing) {
@@ -215,10 +235,10 @@ void ApplicationPackageMonitor::updatePackageState(const QSharedPointer<MDesktop
             } else {
                 packageState = Broken;
             }
+        } else if (packageHadError == "true") {
+            packageState = Broken;
         }
-
         emit packageStateUpdated(entry, packageName, packageState, isPackageRemovable(entry.data()));
-
         knownPackages.insert(packageName, PackageInfo(entry->fileName(), packageState));
     }
 }

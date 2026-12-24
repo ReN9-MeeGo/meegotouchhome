@@ -9,14 +9,13 @@ SOURCES += \
 # service classes
 SOURCES += \
     $$STUBSDIR/stubbase.cpp 
-#    $$SRCDIR/x11wrapper.cpp
 
 # unit test and unit
 HEADERS += \
     ut_homewindowmonitor.h \
     $$SRCDIR/homewindowmonitor.h \
     $$SRCDIR/xeventlistener.h \
-    $$SRCDIR/windowmonitor.h
-    
+    $$SRCDIR/windowmonitor.h \
+    $$SRCDIR/mainwindow.h
 
 include(../common_bot.pri)

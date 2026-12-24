@@ -173,6 +173,8 @@ private slots:
     void testUpdatingButtonsWhenWindowIsClosed();
     void testUpdatingButtonWindowWhenApplicationHasVirtualKeyboardOnTop();
 
+    void testIconicWindows();
+
 private:
     MSceneManager *mSceneManager;
     HomeWindowMonitor *homeWindowMonitor;

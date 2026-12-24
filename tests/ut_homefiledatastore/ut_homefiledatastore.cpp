@@ -19,6 +19,7 @@
 
 #include "ut_homefiledatastore.h"
 #include "homefiledatastore.h"
+#include "homefiledatastore_p.h"
 
 // Map for storing the original settings values
 QMap<QString, QVariant> * originalSettingsMap;
@@ -127,6 +128,13 @@ bool QFileInfo::exists() const
     return fileExists;
 }
 
+QStringList gFileRenames;
+bool QFile::rename(const QString &/*oldName*/, const QString &newName)
+{
+    gFileRenames << newName;
+    return true;
+}
+
 //! Signal Receptor class
 void SignalReceptor::valueChanged(const QString &key, QVariant value)
 {
@@ -143,9 +151,11 @@ void Ut_HomeFileDataStore::init()
     gStoreFile.clear();
     gQSettingsStatus = QSettings::NoError;
     gQSettingsIsWritable = true;
+    gFileRenames.clear();
 
     originalSettingsMap = new QMap<QString, QVariant>;
     settingsMapForNextQSettingsInstance = originalSettingsMap;
+
     m_subject = new HomeFileDataStore(DATA_FILE_PATH);
 }
 
@@ -158,10 +168,13 @@ void Ut_HomeFileDataStore::cleanup()
     originalSettingsMap = NULL;
 }
 
+void Ut_HomeFileDataStore::testInitialState()
+{
+    QVERIFY(disconnect(&m_subject->d_ptr->syncTimer, SIGNAL(timeout()), m_subject, SLOT(sync())));
+}
+
 void Ut_HomeFileDataStore::testFileOpening()
 {
-    QCOMPARE(m_subject->isReadable(), true);
-    QCOMPARE(m_subject->isWritable(), true);
     QCOMPARE(gStoreFile.at(ORIGINAL_SETTINGS_FILE_INDEX), DATA_FILE_PATH);
 }
 
@@ -170,11 +183,13 @@ void Ut_HomeFileDataStore::testValueSetting()
     SignalReceptor *receptor = new SignalReceptor;
     connect(m_subject, SIGNAL(valueChanged(QString, QVariant)), receptor, SLOT(valueChanged(QString, QVariant)));
     m_subject->setValue(QString("key"), QVariant(QString("value")));
+    m_subject->sync();
     QVERIFY(!settingsMapForNextQSettingsInstance->contains("key"));
     QCOMPARE(receptor->keys.count(), 0);
     QCOMPARE(receptor->values.count(), 0);
 
     m_subject->createValue("key", "value");
+    m_subject->sync();
     QCOMPARE(settingsMapForNextQSettingsInstance->value("key").toString(), QString("value"));
     QVERIFY(gIsSynchronized);
     // Verify that only one signal is sent with the given key/value
@@ -184,6 +199,7 @@ void Ut_HomeFileDataStore::testValueSetting()
     QCOMPARE(receptor->values.at(0).toString(), QString("value"));
 
     m_subject->setValue(QString("key"), QVariant(QString("changed_value")));
+    m_subject->sync();
     QCOMPARE(settingsMapForNextQSettingsInstance->value("key").toString(), QString("changed_value"));
     QVERIFY(gIsSynchronized);
     // Verify that another signal is sent with the new key/value
@@ -215,12 +231,8 @@ void Ut_HomeFileDataStore::testDataRemoval()
 {
     m_subject->createValue(QString("key"), QVariant(QString("value")));
 
-    // Clear synchronized flag to ensure that datastore is synchronized when removing data.
-    gIsSynchronized = false;
-
     m_subject->remove("key");
     QCOMPARE(m_subject->allKeys().size(), 0);
-    QVERIFY(gIsSynchronized);
 }
 
 void Ut_HomeFileDataStore::testClear()
@@ -228,15 +240,11 @@ void Ut_HomeFileDataStore::testClear()
     m_subject->createValue(QString("key"), QVariant(QString("value")));
     m_subject->createValue(QString("key1"), QVariant(QString("value")));
 
-    // Clear synchronized flag to ensure that datastore is synchronized when removing data.
-    gIsSynchronized = false;
-
     // Clear file data store
     m_subject->clear();
 
-    // Verify that all keys were removed from file data store and that the file backend was synchronized.
+    // Verify that all keys were removed from file data store
     QCOMPARE(m_subject->allKeys().size(), 0);
-    QVERIFY(gIsSynchronized);
 }
 
 void Ut_HomeFileDataStore::testContains()
@@ -246,87 +254,6 @@ void Ut_HomeFileDataStore::testContains()
 
     m_subject->setValue(QString("he-man"), QVariant(QString("value")));
     QCOMPARE(m_subject->contains("he-man"), false);
-}
-
-void Ut_HomeFileDataStore::testFileNotReadable()
-{
-    gQSettingsStatus = QSettings::AccessError;
-
-    QCOMPARE(m_subject->isReadable(), false);
-    m_subject->createValue("foo", "bar");
-    QCOMPARE(m_subject->value("foo"), QVariant());
-    QCOMPARE(m_subject->allKeys(), QStringList());
-    QCOMPARE(m_subject->contains("foo"), false);
-}
-
-void Ut_HomeFileDataStore::testFileNotWritable()
-{
-    m_subject->createValue("foo", "bar");
-
-    gQSettingsIsWritable = false;
-
-    // Shouldn't be possible to clear
-    QStringList keys1 = m_subject->allKeys();
-    m_subject->clear();
-    QStringList keys2 = m_subject->allKeys();
-    QCOMPARE(keys1, keys2);
-
-    // Shouldn't be possible to create a new value
-    m_subject->createValue("bar", "bapapa");
-    QCOMPARE(m_subject->contains("bar"), false);
-
-    // Shouldn't be possible to change the value
-    m_subject->createValue("foo", "baz");
-    QCOMPARE(m_subject->value("foo").toString(), QString("bar"));
-
-    // Shouldn't be possible to remove a value
-    m_subject->remove("foo");
-    QCOMPARE(m_subject->contains("foo"), true);
-}
-
-
-void Ut_HomeFileDataStore::testFileContentsInvalid()
-{
-    gQSettingsStatus = QSettings::FormatError;
-
-    QCOMPARE(m_subject->isReadable(), false);
-    QCOMPARE(m_subject->isWritable(), false);
-}
-
-void Ut_HomeFileDataStore::testSyncFailure()
-{
-    m_subject->createValue("foo", "bar");
-    gQSettingsSyncFails = true;
-
-    // Shouldn't be possible to clear
-    QStringList keys1 = m_subject->allKeys();
-    m_subject->clear();
-    QStringList keys2 = m_subject->allKeys();
-    QCOMPARE(keys1, keys2);
-
-    // Shouldn't be possible to create a new value
-    m_subject->createValue("bar", "bapapa");
-    QCOMPARE(m_subject->contains("bar"), false);
-
-    // Shouldn't be possible to change the value
-    m_subject->setValue("foo", "baz");
-    QCOMPARE(m_subject->value("foo").toString(), QString("bar"));
-
-    // Shouldn't be possible to remove a value
-    m_subject->remove("foo");
-    QCOMPARE(m_subject->contains("foo"), true);
-
-    // Removing nonexistent value should not result in
-    // the value being present
-    m_subject->remove("nonexistent");
-    QCOMPARE(m_subject->contains("nonexistent"), false);
-
-    // Setting nonexistent value should not result in
-    // the value being present
-    m_subject->setValue("nonexistent", "badvalue");
-    QCOMPARE(m_subject->contains("nonexistent"), false);
-
-    gQSettingsSyncFails = false;
 }
 
 void Ut_HomeFileDataStore::testCreatingValues()
@@ -342,6 +269,7 @@ void Ut_HomeFileDataStore::testCreatingValues()
     }
 
     m_subject->createValues(values);
+    m_subject->sync();
 
     QCOMPARE(receptor.keys.count(), 3);
     QCOMPARE(receptor.values.count(), 3);
@@ -378,6 +306,7 @@ void Ut_HomeFileDataStore::testUpdatingValuesWithCreateValues()
         newValues.insert(QString("key%1").arg(i), QString("newValue%1").arg(i));
     }
     m_subject->createValues(newValues);
+    m_subject->sync();
 
     QCOMPARE(receptor.keys.count(), 5);
     QCOMPARE(receptor.values.count(), 5);
@@ -401,5 +330,43 @@ void Ut_HomeFileDataStore::testUpdatingValuesWithCreateValues()
         QCOMPARE(settingsMapForNextQSettingsInstance->value(key).toString(), value);
     }
 }
+
+void Ut_HomeFileDataStore::testSync()
+{
+    QHash<QString, QVariant> values;
+    int amount = 3;
+    for (int i = 0; i < amount; i++) {
+        values.insert(QString("key%1").arg(i), QString("value%1").arg(i));
+    }
+    m_subject->createValues(values);
+
+    m_subject->d_ptr->syncTimer.stop();
+    m_subject->setSyncDisabled(true);
+    m_subject->sync();
+    QVERIFY(!m_subject->d_ptr->syncTimer.isActive());
+    QCOMPARE(settingsMapForNextQSettingsInstance->count(), 0);
+
+    m_subject->setSyncDisabled(false);
+    QVERIFY(m_subject->d_ptr->syncTimer.isActive());
+
+    gQSettingsSyncFails = true;
+    m_subject->sync();
+    QCOMPARE(gFileRenames.count(), 0);
+
+    gQSettingsSyncFails = false;
+    m_subject->sync();
+    QCOMPARE(gFileRenames.count(), 1);
+    QCOMPARE(gFileRenames[0], DATA_FILE_PATH);
+    QCOMPARE(settingsMapForNextQSettingsInstance->count(), amount);
+
+    for (int i = 0; i < amount; i++) {
+        QString key = QString("key%1").arg(i);
+        QString value = QString("value%1").arg(i);
+
+        QVERIFY(settingsMapForNextQSettingsInstance->contains(key));
+        QCOMPARE(settingsMapForNextQSettingsInstance->value(key).toString(), value);
+    }
+}
+
 
 QTEST_APPLESS_MAIN(Ut_HomeFileDataStore)

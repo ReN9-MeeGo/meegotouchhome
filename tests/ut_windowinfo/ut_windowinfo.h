@@ -41,6 +41,7 @@ private slots:
     // Test getters
     void testGetters();
     void testCreatingAnotherWindowInfoWithSameWindowIdDoesNotQueryX();
+    void testUpdateWindowPropertiesHandlesErrors();
 
 private:
     WindowInfo* windowInfo;

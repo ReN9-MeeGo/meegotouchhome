@@ -51,6 +51,7 @@ private slots:
     // notifications don't happen when the --upstart switch is not given
     void testNonUpstartStartup();
 
+    void testInitialState();
     void testWhenNoEventListenerExistsXEventFilterReturnsMApplicationReturnValue();
     void testWhenEventFilterReturnsFalseXEventFilterReturnsMApplicationReturnValue();
     void testXEventFilterReturnsTrueWhenEventFilterReturnsTrue();
@@ -60,6 +61,8 @@ private slots:
     void testRemovingOfAlreadyCalledEventFilterDuringEventProcessing();
     void testRemovingOfTheEventFilterThatIsCurrentlyProcessingAnEvent();
     void testRemovingOfAnEventFilterThatHasNotYetProcessedAnEvent();
+    void testUserActivitySignaledWhenMouseActivityChanges_data();
+    void testUserActivitySignaledWhenMouseActivityChanges();
 
 public:
     // The object being tested

@@ -62,7 +62,7 @@ void MWidgetView::update(const QRectF &)
 
 // QIcon stubs
 QString qIconFileName;
-QIcon::QIcon(const QString &fileName)
+QIcon::QIcon(const QString &fileName) : d(NULL)
 {
     qIconFileName = fileName;
 }

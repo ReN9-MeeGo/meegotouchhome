@@ -45,6 +45,7 @@ private slots:
     void testInitialization();
     void testInitializationWithoutText();
     void testLanguageChange();
+    void testWhenLauncherButtonIsClickedContentActionIsUpdated();
     void testWhenLauncherButtonIsClickedContentActionIsTriggered();
     void testWhenLauncherButtonIsClickedInDownloadingStateContentActionIsNotTriggered();
     void testWhenLauncherButtonIsClickedInInstallingStateContentActionIsNotTriggered();

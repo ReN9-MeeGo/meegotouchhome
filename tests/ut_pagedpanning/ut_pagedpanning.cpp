@@ -276,6 +276,9 @@ Ut_MPhysics2DPanning::Ut_MPhysics2DPanning(MPhysics2DPanning *physics) :
         physics(physics)
 {
     connect(this, SIGNAL(notify(QVariant)), physics, SLOT(_q_integrator(QVariant)));
+
+    // call physics once before any pointer press, to prevent the initial panningStopped signal interfering with some of the tests
+    emit notify(QVariant());
 }
 
 void Ut_MPhysics2DPanning::advancePhysicsCalculation() {
@@ -703,6 +706,25 @@ void Ut_PagedPanning::testMovingToOriginalPageWhenVelocityIsNotTowardsOriginalTa
 
     // Canceling should cause the viewport to be on the original page
     QCOMPARE(m_subject->position().x(), 0.0);
+}
+
+void Ut_PagedPanning::testPointerReleaseWithoutPressDoesNothing()
+{
+    QSignalSpy spy(m_subject, SIGNAL(pageWrapped()));
+    QPointF position(5, 0);
+    m_subject->setPosition(position);
+    m_subject->setPageWrapMode(true);
+    m_subject->panToPage(10);
+    m_subject->pointerRelease();
+    QCOMPARE(m_subject->position(), position);
+    QCOMPARE(spy.count(), 0);
+}
+
+void Ut_PagedPanning::testPointerMoveWithoutPressDoesNothing()
+{
+    QSignalSpy spy(m_subject, SIGNAL(pageChanged(int)));
+    m_subject->pointerMove(QPointF(-DEFAULT_PAGE_WIDTH, 0));
+    QCOMPARE(spy.count(), 0);
 }
 
 QTEST_APPLESS_MAIN(Ut_PagedPanning)

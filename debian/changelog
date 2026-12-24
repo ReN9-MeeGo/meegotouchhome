@@ -1,10 +1,129 @@
-meegotouchhome (1.2.2~1) unstable; urgency=low
+meegotouchhome (1.2.20-1+0m7) unstable; urgency=low
 
-  * [UNRELEASED]
+  * This entry has been added by BIFH queue processor
+    version has been changed to 1.2.20-1+0m7
+
+ -- BIFH Bot <sysint@maemo.research.nokia.com>  Wed, 11 Jan 2012 14:28:23 +0200
+
+meegotouchhome (1.2.20-1) unstable; urgency=low
+
+  * Fixes: NB#296242 - Download icon stays in application launcher when "NotShowIn=X-MeeGo" in desktop file
+
+ -- Vesa Halttunen <vesa.halttunen@nokia.com>  Wed, 11 Jan 2012 14:28:22 +0200
+
+meegotouchhome (1.2.19-1) unstable; urgency=low
+
+  * Fixes: NB#296242 - Download icon stays in application launcher when "NotShowIn=X-MeeGo" in desktop file
+
+ -- Eetu Lehmusvuo <ext-eetu.6.lehmusvuo@nokia.com>  Wed, 11 Jan 2012 13:04:19 +0200
+
+meegotouchhome (1.2.18-1) unstable; urgency=low
+
+  * Fixes: NB#293447 - Home screen often freezes for a moment when rearranging the Launcher
+
+ -- Vesa Halttunen <vesa.halttunen@nokia.com>  Tue, 20 Dec 2011 11:09:40 +0200
+
+meegotouchhome (1.2.17-1) unstable; urgency=low
+
+  * Fixes: NB#294638 - Removing a folder button and same time adding a new folder gets the launcher data store in inconsistent state
+
+ -- Eetu Lehmusvuo <ext-eetu.6.lehmusvuo@nokia.com>  Wed, 14 Nov 2011 09:58:50 +0200
+
+meegotouchhome (1.2.16-1) unstable; urgency=low
+
+  * Fixes: NB#289389 - Meego touch home crashed during restore operation
+
+ -- Vesa Halttunen <vesa.halttunen@nokia.com>  Tue, 15 Nov 2011 14:36:13 +0200
+
+meegotouchhome (1.2.15-1) unstable; urgency=low
+
+  * Fixes: NB#289526 - Memory leak in HomeWindowMonitor::windowStackingOrder()
+
+ -- Vesa Halttunen <vesa.halttunen@nokia.com>  Thu, 10 Nov 2011 17:02:22 +0200
+
+meegotouchhome (1.2.14-1) unstable; urgency=low
+
+  * Fixes: NB#287771 - Interrupted download for application update prevents user launching the application from launcher
+  * Fixes: NB#288389 - Application icon is not displayed in launcher after reinstallation
+
+ -- Vesa Halttunen <vesa.halttunen@nokia.com>  Wed, 09 Nov 2011 19:28:44 +0200
+
+meegotouchhome (1.2.13-1) unstable; urgency=low
+
+  * Fixes: NB#287771 - Interrupted download for application update prevents user launching the application from launcher
+
+ -- Vesa Halttunen <vesa.halttunen@nokia.com>  Tue, 08 Nov 2011 12:34:31 +0300
+
+meegotouchhome (1.2.12-1) unstable; urgency=low
+
+  * Fixes: NB#288186 - Empty window visible for a second in switcher
+
+ -- Vesa Halttunen <vesa.halttunen@nokia.com>  Thu, 27 Oct 2011 10:17:13 +0300
+
+meegotouchhome (1.2.11-1) unstable; urgency=low
+
+  * Fixes: NB#280997 - Terminal application icon is missing from launcher after disabling SDK mode and re-enabling it
+
+ -- Eetu Lehmusvuo <ext-eetu.6.lehmusvuo@nokia.com>  Fri, 21 Oct 2011 16:27:40 +0300
+
+meegotouchhome (1.2.10-1) unstable; urgency=low
+
+  * Fixes: NB#282523 - COREWEB: LauncherDataStore::updateDataForDesktopEntries Launcher::updateButtonPlacementsOnPage Launcher::prunePage Launcher::qt_metacall SwipeLauncher::qt_metacall
+  * Fixes: NB#285411 - Green icon is shown in launcher for a package being uninstalled from package manager
+
+ -- Artem Egorkine <ext-artem.egorkine@nokia.com>  Fri, 21 Oct 2011 08:57:47 +0300
+
+meegotouchhome (1.2.9-1) unstable; urgency=low
+
+  * Fixes: NB#284020 - [TASK] Re-enable launcher button when a splash screen is opened on top of home
+
+ -- Vesa Halttunen <vesa.halttunen@nokia.com>  Thu, 20 Oct 2011 14:07:08 +0300
+
+meegotouchhome (1.2.8-1) unstable; urgency=low
+
+  * Fixes: NB#282665 - Sometimes view becomes black after long tapping
+
+ -- Vesa Halttunen <vesa.halttunen@nokia.com>  Tue, 18 Oct 2011 16:53:04 +0300
+
+meegotouchhome (1.2.7-1) unstable; urgency=low
+
+  * Fixes: NB#286397 - Libmeegotouchhome missing enablers for bug #259264
+
+ -- Jarkko Markkanen <ext-jarkko.3.markkanen@nokia.com>  Fri, 14 Oct 2011 11:55:00 +0300
+
+meegotouchhome (1.2.6-1) unstable; urgency=low
+
+  * Fixes: NB#285773 - MEEGOTOUCH_VISIBLE_IN_SWITCHER xprop broken between libmeegotouchhome0 1.2.4-1 and 1.2.3-1
+
+ -- Vesa Halttunen <vesa.halttunen@nokia.com>  Mon, 10 Oct 2011 17:57:40 +0300
+
+meegotouchhome (1.2.5-1) unstable; urgency=low
+
+  * Fixes: NB#285416 - Default green application icon with no title shown in Launcher when a package is in installed state but no desktop file exists
+
+ -- Vesa Halttunen <vesa.halttunen@nokia.com>  Fri, 07 Oct 2011 16:33:12 +0300
+
+meegotouchhome (1.2.4-1) unstable; urgency=low
+
+  * Fixes: NB#284003 - [TASK] Set _MEEGOTOUCH_VISIBLE_IN_SWITCHER=1 to iconic windows only
+  * ABI break
+
+ -- Vesa Halttunen <vesa.halttunen@nokia.com>  Thu, 06 Oct 2011 11:36:04 +0300
+
+meegotouchhome (1.2.3-1) unstable; urgency=low
+
+  * Fixes: NB#266002 - Installation failed symbol not shown in laucher
+  * Fixes: Every alternate tap on camera icon in QLB is not leading to camera pre capture view from camera settings page
+
+ -- Vesa Halttunen <vesa.halttunen@nokia.com>  Thu, 29 Sep 2011 11:43:25 +0300
+
+meegotouchhome (1.2.2-1) unstable; urgency=low
+
   * Fixes: NB#252550 - Package installation / Launcher error icon disappear and comes back
   * Fixes: NB#264571 - Tapping launcher entry for failed installation as soon as it is indicated shows wrong exception
+  * Fixes: NB#282343 - Application icons in the Launcher become and stay gray after launching an application
 
- -- Vesa Halttunen <vesa.halttunen@nokia.com>  Thu, 08 Sep 2011 12:59:42 +0300
+ -- Vesa Halttunen <vesa.halttunen@nokia.com>  Tue, 20 Sep 2011 12:12:35 +0300
 
 meegotouchhome (1.2.1-1) unstable; urgency=low
 

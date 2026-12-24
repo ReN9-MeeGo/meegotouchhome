@@ -73,6 +73,9 @@ void LauncherButtonView::updateData(const QList<const char *>& modifications)
                     controller->setEnabled(false);
                 }
             }
+            // NB#282343 - changing the stylemode by ourselves somehow screws the mbutton style mode changes
+            // So updating the style to the actual current mode
+            applyStyle();
             // To have progress indicator always enabled, reset only after buttons setEnabled() is called
             resetProgressIndicator();
         } else if (member == LauncherButtonModel::OperationProgress) {

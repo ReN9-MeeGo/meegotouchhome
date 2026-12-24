@@ -28,6 +28,7 @@
 #include <MSceneManager>
 #include <MLocale>
 #include "homeapplication.h"
+#include "homescreenservice.h"
 #include "mainwindow_stub.h"
 #include "mwindow_stub.h"
 #include "mapplication_stub.h"
@@ -190,6 +191,13 @@ static void compareDbusValues()
     QCOMPARE(dbusMessageInterface, HOME_READY_SIGNAL_INTERFACE);
     QCOMPARE(dbusMessageType, QDBusMessage::SignalMessage);
     QCOMPARE(dbusMessageMember, HOME_READY_SIGNAL_NAME);
+}
+
+void Ut_HomeApplication::testInitialState()
+{
+    QVERIFY(disconnect(&m_subject->startupNotificationTimer, SIGNAL(timeout()), m_subject, SLOT(sendStartupNotifications())));
+    QVERIFY(disconnect(m_subject->homeScreenService, SIGNAL(focusToLauncherApp(QString)), m_subject, SIGNAL(focusToLauncherAppRequested(QString))));
+    QVERIFY(disconnect(&m_subject->userActivityTimer, SIGNAL(timeout()), m_subject, SIGNAL(userActivityStateChanged())));
 }
 
 void Ut_HomeApplication::testUpstartStartup()
@@ -383,5 +391,44 @@ void Ut_HomeApplication::testRemovingOfAnEventFilterThatHasNotYetProcessedAnEven
     QCOMPARE(mockXEventListener1.stubCallCount("handleXEvent"), 1);
     QCOMPARE(mockXEventListener2.stubCallCount("handleXEvent"), 0);
 }
+
+Q_DECLARE_METATYPE(QEvent::Type)
+
+void Ut_HomeApplication::testUserActivitySignaledWhenMouseActivityChanges_data()
+{
+    QTest::addColumn<QEvent::Type>("eventType");
+    QTest::addColumn<bool>("timerActive");
+
+    QTest::newRow("mouse") << QEvent::MouseButtonPress << true;
+    QTest::newRow("mouse") << QEvent::MouseButtonRelease << true;
+    QTest::newRow("mouse") << QEvent::MouseMove << true;
+    QTest::newRow("other") << QEvent::ActionAdded << false;
+}
+
+void Ut_HomeApplication::testUserActivitySignaledWhenMouseActivityChanges()
+{
+    QFETCH(QEvent::Type, eventType);
+    QFETCH(bool, timerActive);
+
+    QEvent event(eventType);
+
+    QVERIFY(!m_subject->userActivityTimer.isActive());
+
+    QSignalSpy activitySpy(m_subject, SIGNAL(userActivityStateChanged(bool)));
+
+    m_subject->notify(NULL, &event);
+
+    QCOMPARE(m_subject->userActivityTimer.isActive(), timerActive);
+    QCOMPARE(activitySpy.count(), timerActive ? 1 : 0);
+    if(timerActive) {
+        QCOMPARE(activitySpy[0][0].toBool(), true);
+    }
+
+    m_subject->notify(NULL, &event);
+
+    QCOMPARE(m_subject->userActivityTimer.isActive(), timerActive);
+    QCOMPARE(activitySpy.count(), timerActive ? 1 : 0);
+}
+
 
 QTEST_APPLESS_MAIN(Ut_HomeApplication)

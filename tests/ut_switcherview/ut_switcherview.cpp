@@ -140,9 +140,11 @@ Qt::GestureState QGesture::state() const
 // SwitcherButton stubs
 SwitcherButton::SwitcherButton(QGraphicsItem *parent, SwitcherButtonModel *model) :
     MButton(parent, model),
-    visibility(false),
-    visibilityPropertyEnabled(true),
-    visibilityInitialized(false)
+    visibleInSwitcher(false),
+    visibleInSwitcherPropertyUpdatesEnabled(true),
+    visibleInSwitcherPropertyInitialized(false),
+    windowIsIconic(false),
+    visibleInSwitcherPropertyValue(0)
 {
     Q_UNUSED(parent);
 }
@@ -186,7 +188,7 @@ Window SwitcherButton::xWindow()
     return g_windowButtonMap[this];
 }
 
-void SwitcherButton::setVisibilityPropertyEnabled(bool /*enable*/)
+void SwitcherButton::setVisibleInSwitcherPropertyUpdatesEnabled(bool /*enable*/)
 {
 }
 

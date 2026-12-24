@@ -110,11 +110,16 @@ private slots:
     void testSetMaximumPageSize();
     // Test handling of operation error when button is already found in launcher
     void testSetOperationErrorWhenButtonFoundFromLauncher();
+    // Test that launcher button is not added for application which is currently uninstalling
+    void testAddingLauncherButtonOfEntryWhichIsCurrentlyUninstalling();
+    // Test that laucnher button is not removed for application which is currently uninstalling
+    void testRemovingLauncherButtonOfEntryWhichIsCurrentlyUninstalling();
     // Test that when button state is installed from applications desktop entry then
     // button information is updated from desktop entry and placement in data store is updated
     void testButtonInfoIsUpdatedFromDesktopEntryWhenButtonStateIsUpdatedFromApplicationsEntry();
     // Test handling of operation error when entry has a placeholder launcher
     void testSetOperationErrorWhenButtonHasPlaceholder();
+    void testConvertingToPlaceholderWhenButtonIsRemovedAndInstallerExtraRemains_data();
     void testConvertingToPlaceholderWhenButtonIsRemovedAndInstallerExtraRemains();
     // Test that when application's install extra file is removed, placeholder
     // launcher button for that application is removed when application is not installed.
@@ -133,9 +138,15 @@ private slots:
     void testInitializingLauncherWithButtonsInUnknownLocation();
     // Launcher icon of uninstallable application is removed from launcher when button state is changed to Uninstall
     void testThatLauncherIconIsRemovedWhenApplicationUninstallProgressIsStarted();
+    // Application desktop entry is removed from the list of currently uninstalling applications when button state is changed to Uninstalled
+    void testThatApplicationIsRemovedFromCurrentlyUninstallingWhenApplicationUninstallationIsCompleted();
     void testWhenLauncherPageCreatedThenPruningConnectedToButtonRemoval();
     // Test that a placeholder button is not added to launcher if application desktop entry is invalid
     void testPlaceholderButtonIsNotAddedIfApplicationDesktopEntryIsInvalid();
     void testPruningWithButtonRemoved();
+    void testUpdateLauncherButtonWithoutDatastore();
+    void testDatastoreFunctionsDontCrashWithoutDatastore();
+    void testRecoveringFromDuplicatePlacements();
+    void testCreatingButtonMapCorrectlyWithDuplicatePlacements();
 };
 #endif //_UT_LAUNCHER_

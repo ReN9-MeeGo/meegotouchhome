@@ -378,6 +378,15 @@ void Ut_LauncherButton::testInitializationWithoutText()
     QCOMPARE(m_subject->text(), QString(" "));
 }
 
+void Ut_LauncherButton::testWhenLauncherButtonIsClickedContentActionIsUpdated()
+{
+    gMDesktopEntryStub->stubSetReturnValue("fileName", QString(""));
+    addActionPrivate("", true, "updated", "english", "nonenglish", "icon");
+
+    emit clicked();
+    QCOMPARE(m_subject->action.name(), QString("updated"));
+}
+
 void Ut_LauncherButton::testWhenLauncherButtonIsClickedContentActionIsTriggered()
 {
     emit clicked();
@@ -406,14 +415,11 @@ void Ut_LauncherButton::testStopLaunchProgressIfObscured()
     gHomeWindowMonitorStub->stubSetReturnValue("isHomeWindowOnTop", false);
 
     // Verify connection to home window monitor and then connect the signal back
-    QVERIFY(disconnect(HomeWindowMonitor::instance(),
-                       SIGNAL(anyWindowOnTopOfOwnWindow(WindowInfo)), m_subject, SLOT(windowOnTopOfHome(WindowInfo))));
-    // remove verify!!!!
-    QVERIFY(connect(HomeWindowMonitor::instance(), SIGNAL(anyWindowOnTopOfOwnWindow(WindowInfo)), m_subject, SLOT(windowOnTopOfHome(WindowInfo))));
-    m_subject->windowOnTopOfHome(WindowInfo(0));
+    QCOMPARE(disconnect(HomeWindowMonitor::instance(), SIGNAL(mainWindowFullyObscured()), m_subject, SLOT(disableLaunchingState())), true);
+    m_subject->disableLaunchingState();
 
     QCOMPARE(m_subject->buttonState(), LauncherButtonModel::Installed);
-    QVERIFY(!disconnect(HomeWindowMonitor::instance(), SIGNAL(anyWindowOnTopOfOwnWindow(WindowInfo)), m_subject, SLOT(windowOnTopOfHome(WindowInfo))));
+    QCOMPARE(disconnect(HomeWindowMonitor::instance(), SIGNAL(mainWindowFullyObscured()), m_subject, SLOT(disableLaunchingState())), false);
 }
 
 void Ut_LauncherButton::testWhenLauncherButtonIsClickedInBrokenStateThenPMExceptionDialogIsLaunched()

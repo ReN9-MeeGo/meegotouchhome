@@ -34,10 +34,12 @@ MainWindow *Ut_SwitcherButtonView::mainWindow = NULL;
 #define TEST_ANY_OTHER_ATOM 1
 #define TEST_NET_WM_ICON_GEOMETRY_ATOM 303
 
+static char *gAppName = (char *)"./ut_switcherbuttonview";
+
 // QCoreApplication stubs to avoid crashing in processEvents()
 QStringList QCoreApplication::arguments()
 {
-    return QStringList();
+    return QStringList(gAppName);
 }
 
 // X11Wrapper stubs (used by SwitcherButtonView)
@@ -305,8 +307,7 @@ void Ut_SwitcherButtonView::cleanup()
 void Ut_SwitcherButtonView::initTestCase()
 {
     static int argc = 1;
-    static char *app_name = (char *)"./ut_switcherbuttonview";
-    app = new TestHomeApplication(argc, &app_name);
+    app = new TestHomeApplication(argc, &gAppName);
     mainWindow = MainWindow::instance(true);
     gHomeApplicationStub->stubSetReturnValue("mainWindow", mainWindow);
 }

@@ -24,17 +24,27 @@
 #include <QScopedPointer>
 #include <QFileSystemWatcher>
 #include <QMap>
+#include <QTimer>
 
 class HomeFileDataStorePrivate
 {
 public:
     HomeFileDataStorePrivate(const QString &filePath);
 
-    //! The used data storing backend
-    QSettings settings;
+    //! The name of the settings file
+    QString settingsFileName;
 
     //! Snapshot of the settings
     QMap<QString, QVariant> settingsSnapshot;
+
+    //! Timer for writing the settings to the file after a delay
+    QTimer syncTimer;
+
+    //! Whether the settings contain changes that have not been written to the file
+    bool outOfSync;
+
+    //! Whether writing the file is enabled or not
+    bool syncEnabled;
 };
 
 #endif

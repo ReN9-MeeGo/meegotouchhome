@@ -27,21 +27,23 @@
 #include <MWidgetCreator>
 M_REGISTER_WIDGET(SwitcherButton)
 
-Atom SwitcherButton::visibleAtom = 0;
+Atom SwitcherButton::visibleInSwitcherAtom = 0;
 
 SwitcherButton::SwitcherButton(QGraphicsItem *parent, SwitcherButtonModel *model) :
     MButton(parent, model),
-    visibility(false),
-    visibilityPropertyEnabled(true),
-    visibilityInitialized(false)
+    visibleInSwitcher(false),
+    visibleInSwitcherPropertyUpdatesEnabled(true),
+    visibleInSwitcherPropertyInitialized(false),
+    windowIsIconic(false),
+    visibleInSwitcherPropertyValue(255)
 {
     // Configure timers
     windowCloseTimer.setSingleShot(true);
     connect(&windowCloseTimer, SIGNAL(timeout()), this, SLOT(resetState()));
 
-    if (visibleAtom == 0) {
+    if (visibleInSwitcherAtom == 0) {
         // Get the icon geometry X11 Atom if it doesn't exist yet
-        visibleAtom = X11Wrapper::XInternAtom(QX11Info::display(), "_MEEGOTOUCH_VISIBLE_IN_SWITCHER", False);
+        visibleInSwitcherAtom = X11Wrapper::XInternAtom(QX11Info::display(), "_MEEGOTOUCH_VISIBLE_IN_SWITCHER", False);
     }
 
     connect(this, SIGNAL(clicked()), this, SLOT(switchToWindow()));
@@ -49,7 +51,8 @@ SwitcherButton::SwitcherButton(QGraphicsItem *parent, SwitcherButtonModel *model
 
 SwitcherButton::~SwitcherButton()
 {
-    setX11VisiblityProperty(false);
+    visibleInSwitcher = false;
+    setVisibleInSwitcherProperty();
 }
 
 Window SwitcherButton::xWindow()
@@ -89,40 +92,52 @@ void SwitcherButton::resetState()
 
 void SwitcherButton::enterDisplayEvent()
 {
-    setVisibleInSwitcherProperty(true);
+    setVisibleInSwitcher(true);
 }
 
 void SwitcherButton::exitDisplayEvent()
 {
-    setVisibleInSwitcherProperty(false);
+    setVisibleInSwitcher(false);
 }
 
-void SwitcherButton::setVisibleInSwitcherProperty(bool visibleInSwitcher)
+void SwitcherButton::setVisibleInSwitcher(bool visibleInSwitcher)
 {
-    if (visibilityPropertyEnabled && (visibility != visibleInSwitcher || !visibilityInitialized)) {
-        setX11VisiblityProperty(visibleInSwitcher);
-        visibility = visibleInSwitcher;
-        visibilityInitialized = true;
+    if (this->visibleInSwitcher != visibleInSwitcher) {
+        this->visibleInSwitcher = visibleInSwitcher;
+
+        setVisibleInSwitcherProperty();
     }
 }
 
-void SwitcherButton::setX11VisiblityProperty(bool visibleInSwitcher)
+void SwitcherButton::setVisibleInSwitcherProperty()
 {
-    Display *dpy = QX11Info::display();
-    if (visibleInSwitcher) {
-        unsigned char data = 1;
-        X11Wrapper::XChangeProperty(dpy, xWindow(), visibleAtom, XA_CARDINAL, 8, PropModeReplace, &data, 1);
-    } else {
-        unsigned char data = 0;
-        X11Wrapper::XChangeProperty(dpy, xWindow(), visibleAtom, XA_CARDINAL, 8, PropModeReplace, &data, 1);
+    if (visibleInSwitcherPropertyUpdatesEnabled) {
+        unsigned char visibleInSwitcherPropertyValue = (visibleInSwitcher && windowIsIconic) ? 1 : 0;
+
+        if (this->visibleInSwitcherPropertyValue != visibleInSwitcherPropertyValue || !visibleInSwitcherPropertyInitialized) {
+            this->visibleInSwitcherPropertyValue = visibleInSwitcherPropertyValue;
+
+            X11Wrapper::XChangeProperty(QX11Info::display(), xWindow(), visibleInSwitcherAtom, XA_CARDINAL, 8, PropModeReplace, &visibleInSwitcherPropertyValue, 1);
+
+            visibleInSwitcherPropertyInitialized = true;
+        }
     }
 }
 
-void SwitcherButton::setVisibilityPropertyEnabled(bool enable)
+void SwitcherButton::setVisibleInSwitcherPropertyUpdatesEnabled(bool enable)
 {
-    visibilityPropertyEnabled = enable;
+    visibleInSwitcherPropertyUpdatesEnabled = enable;
 
     if (enable) {
-        setVisibleInSwitcherProperty(isOnDisplay());
+        setVisibleInSwitcherProperty();
+    }
+}
+
+void SwitcherButton::setWindowIsIconic(bool windowIsIconic)
+{
+    if (this->windowIsIconic != windowIsIconic) {
+        this->windowIsIconic = windowIsIconic;
+
+        setVisibleInSwitcherProperty();
     }
 }

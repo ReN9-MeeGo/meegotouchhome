@@ -43,10 +43,12 @@ static Launcher::Placement buttonPlacementInLauncherPages(const QString &desktop
 
     int pageIndex = 0;
     foreach (QSharedPointer<LauncherPage> page, pages) {
-        position = page->launcherButtonPosition(desktopFileEntry);
-        if (position > -1 ) {
-            pageNum = pageIndex;
-            break;
+        if (!page.isNull()) {
+            position = page->launcherButtonPosition(desktopFileEntry);
+            if (position > -1 ) {
+                pageNum = pageIndex;
+                break;
+            }
         }
         pageIndex++;
     }
@@ -58,7 +60,8 @@ Launcher::Launcher(QGraphicsItem *parent, LauncherModel *model) :
     MWidgetController(model != NULL ? model : new LauncherModel, parent),
     dataStore(NULL),
     packageMonitor(NULL),
-    maximumPageSize(-1)
+    maximumPageSize(-1),
+    uninstalling(QStringList())
 {
 }
 
@@ -91,7 +94,9 @@ void Launcher::setMaximumPageSize(int maximumPageSize)
 
     if (maximumPageSize >= 0) {
         foreach (QSharedPointer<LauncherPage> page, model()->launcherPages()) {
-            page->setMaximumButtonCount(maximumPageSize);
+            if (!page.isNull()) {
+                page->setMaximumButtonCount(maximumPageSize);
+            }
         }
     }
 }
@@ -99,6 +104,18 @@ void Launcher::setMaximumPageSize(int maximumPageSize)
 void Launcher::updateButtonState(const QSharedPointer<MDesktopEntry> &desktopEntry, const QString &packageName, ApplicationPackageMonitor::PackageState state, bool packageRemovable)
 {
     QString entryPath(desktopEntry->fileName());
+
+    // if entry path is empty, ignore the update and return
+    if (entryPath.isEmpty()) {
+        return;
+    }
+
+    // If a .desktop file exists for the application itself but is invalid ignore the button
+    QString applicationEntryPath(ApplicationPackageMonitor::toApplicationsEntryPath(entryPath));
+    if (dataStore != NULL && dataStore->isDesktopEntryKnownToBeInvalid(applicationEntryPath)) {
+        return;
+    }
+
     Launcher::Placement buttonPlacementInDatastore = entryPlacementInDatastore(entryPath);
 
     // Check that button is not stored in some other location than launcher
@@ -106,16 +123,24 @@ void Launcher::updateButtonState(const QSharedPointer<MDesktopEntry> &desktopEnt
         return;
     }
 
-    // When button state changes to uninstall, remove button right away
-    LauncherButtonModel::State buttonState = buttonStateFromPackageState(state);
-    if (buttonState == LauncherButtonModel::Uninstall) {
-        removeLauncherButton(entryPath);
+    // If package state becomes Uninstalled, remove it from the currently uninstalling list
+    if (uninstalling.contains(applicationEntryPath) && (state == ApplicationPackageMonitor::Uninstalled)) {
+        uninstalling.removeAt(uninstalling.indexOf(applicationEntryPath));
         return;
     }
 
-    // If a .desktop file exists for the application itself but is invalid ignore the button
-    QString applicationEntryPath(ApplicationPackageMonitor::toApplicationsEntryPath(entryPath));
-    if (dataStore != NULL && dataStore->isDesktopEntryKnownToBeInvalid(applicationEntryPath)) {
+    // When button state changes to uninstall, remove button right away
+    // and add it to the list of currently uninstalling packages
+    LauncherButtonModel::State buttonState = buttonStateFromPackageState(state);
+
+    if (buttonState == LauncherButtonModel::Uninstall) {
+        removeLauncherButton(entryPath);
+        uninstalling.append(applicationEntryPath);
+        return;
+    }
+
+    // If package is currently uninstalling and package state hasn't changed to broken, don't update button state
+    if (uninstalling.contains(applicationEntryPath) && buttonState != LauncherButtonModel::Broken) {
         return;
     }
 
@@ -148,20 +173,24 @@ void Launcher::updateProgress(const QString& desktopEntryPath, int already, int 
     Launcher::Placement placement(buttonPlacement(desktopEntryPath));
     if (!placement.isNull()) {
         QSharedPointer<LauncherPage> page = model()->launcherPages().at(placement.page);
-        QSharedPointer<LauncherButton> button = page->model()->launcherButtons().at(placement.position);
-
-        button->setOperationProgress(already, total);
+        if (!page.isNull()) {
+            QSharedPointer<LauncherButton> button = page->model()->launcherButtons().at(placement.position);
+            button->setOperationProgress(already, total);
+        }
     }
 }
 
 Launcher::Placement Launcher::entryPlacementInDatastore(const QString &desktopEntryPath)
 {
     Launcher::Placement placement;
-    QString entryFileName = QFileInfo(desktopEntryPath).fileName();
-    QHash<QString, QVariant> allDesktopEntryPlacements = dataStore->dataForAllDesktopEntries();
-    foreach (const QString &desktopEntryPath, allDesktopEntryPlacements.keys()) {
-        if (QFileInfo(desktopEntryPath).fileName() == entryFileName) {
-            placement.setPlacement(allDesktopEntryPlacements.value(desktopEntryPath).toString());
+
+    if(dataStore != NULL) {
+        QString entryFileName = QFileInfo(desktopEntryPath).fileName();
+        QHash<QString, QVariant> allDesktopEntryPlacements = dataStore->dataForAllDesktopEntries();
+        foreach (const QString &desktopEntryPath, allDesktopEntryPlacements.keys()) {
+            if (QFileInfo(desktopEntryPath).fileName() == entryFileName) {
+                placement.setPlacement(allDesktopEntryPlacements.value(desktopEntryPath).toString());
+            }
         }
     }
     return placement;
@@ -174,14 +203,18 @@ QSharedPointer<LauncherButton> Launcher::placeholderButton(const QSharedPointer<
     if (!placement.isNull()) {
         // If button for package is already found in launcher, then just return the button as placeholder.
         QSharedPointer<LauncherPage> page = model()->launcherPages().at(placement.page);
-        button = page->model()->launcherButtons().at(placement.position);
+        if (!page.isNull()) {
+            button = page->model()->launcherButtons().at(placement.position);
+        }
     } else {
         // If there is no button yet for the application, then we need to create a placeholder
         button = createLauncherButton(desktopEntry);
         QList<QSharedPointer<LauncherPage> > pages = model()->launcherPages();
-        Placement placement =  appendButtonToPages(button, pages);
+        Placement placement = appendButtonToPages(button, pages);
         model()->setLauncherPages(pages);
-        dataStore->updateDataForDesktopEntry(desktopEntry->fileName(), placement.toString());
+        if(dataStore != NULL) {
+            dataStore->updateDataForDesktopEntry(desktopEntry->fileName(), placement.toString());
+        }
     }
 
     return button;
@@ -205,17 +238,19 @@ void Launcher::removePlaceholderButton(const QString &desktopEntryPath)
     Launcher::Placement placement(buttonPlacement(QFileInfo(desktopEntryPath).fileName()));
     if (!placement.isNull()) {
         QSharedPointer<LauncherPage> page = model()->launcherPages().at(placement.page);
-        QSharedPointer<LauncherButton> buttonForDesktopEntry = page->model()->launcherButtons().at(placement.position);
+        if (!page.isNull()) {
+            QSharedPointer<LauncherButton> buttonForDesktopEntry = page->model()->launcherButtons().at(placement.position);
 
-        // Only remove button if the paths match so that we don't remove installed buttons
-        if (buttonForDesktopEntry->desktopEntry() == desktopEntryPath) {
-            removeButtonPlacementFromStore(desktopEntryPath);
-            removeLauncherButton(desktopEntryPath);
-            updateButtonPlacementsOnPage(page.data());
-        } else {
-            // Set existing button that is not a placeholder to installed state
-            buttonForDesktopEntry->setPackageName(QString());
-            buttonForDesktopEntry->setState(LauncherButtonModel::Installed);
+            // Only remove button if the paths match so that we don't remove installed buttons
+            if (buttonForDesktopEntry->desktopEntry() == desktopEntryPath) {
+                removeButtonPlacementFromStore(desktopEntryPath);
+                removeLauncherButton(desktopEntryPath);
+                updateButtonPlacementsOnPage(page.data());
+            } else {
+                // Set existing button that is not a placeholder to installed state
+                buttonForDesktopEntry->setPackageName(QString());
+                buttonForDesktopEntry->setState(LauncherButtonModel::Installed);
+            }
         }
     }
 }
@@ -296,7 +331,10 @@ void Launcher::updateButtonPlacementsOnPage(LauncherPage *page)
         QString entry = button->desktopEntry();
         newValues.insert(entry, Placement(pageNum, position++).toString());
     }
-    dataStore->updateDataForDesktopEntries(newValues);
+
+    if (dataStore != NULL) {
+        dataStore->updateDataForDesktopEntries(newValues);
+    }
 }
 
 void Launcher::addDesktopEntriesWithUnknownPlacements(QList<QSharedPointer<LauncherPage> > &pages)
@@ -374,39 +412,53 @@ QSharedPointer<LauncherPage> Launcher::createLauncherPage()
 
 void Launcher::addLauncherButton(const QSharedPointer<MDesktopEntry> &desktopEntry)
 {
+    // If package is currently uninstalling, don't add launcher button
+    if (uninstalling.contains(desktopEntry->fileName())) {
+        return;
+    }
+
     Launcher::Placement placement = buttonPlacement(desktopEntry->fileName());
     if (placement.isNull()) {
         QList<QSharedPointer<LauncherPage> > pages = model()->launcherPages();
         appendButtonToPages(createLauncherButton(desktopEntry), pages);
         model()->setLauncherPages(pages);
-
         updateButtonPlacementInStore(desktopEntry->fileName());
     } else {
         updateLauncherButton(desktopEntry);
     }
 }
 
-Launcher::Placement Launcher::appendButtonToPages(QSharedPointer<LauncherButton> button, QList<QSharedPointer<LauncherPage> > &pages)
+QSharedPointer<LauncherPage> Launcher::pageForNewButton(QList<QSharedPointer<LauncherPage> > &pages)
 {
     QSharedPointer<LauncherPage> page;
 
-    bool added = false;
-    if (!pages.isEmpty()) {
+    // Check whether last page has room for another button
+    if (!pages.isEmpty() && pages.last()->model()->launcherButtons().count() < pages.last()->model()->maxButtons()) {
         page = pages.last();
-        added = page->appendButton(button);
-    }
-
-    if (!added) {
+    } else {
+        // Button don't fit to existing pages so create a new one
         page = createLauncherPage();
 
         setMaximumPageSizeIfNecessary(page);
         pages.append(page);
         //We created a page so update the model
         model()->setLauncherPages(pages);
-        page->appendButton(button);
     }
+    return page;
+}
 
-    int pageIndex =  pages.count() - 1;
+Launcher::Placement Launcher::appendButtonToPages(QSharedPointer<LauncherButton> button, QList<QSharedPointer<LauncherPage> > &pages)
+{
+    QSharedPointer<LauncherPage> page = pageForNewButton(pages);
+    page->appendButton(button);
+
+    int pageIndex = 0;
+    foreach (const QSharedPointer<LauncherPage> &comparedPage, pages) {
+        if (!comparedPage.isNull() && comparedPage == page) {
+            break;
+        }
+        pageIndex++;
+    }
     int position = page->launcherButtonPosition(button->desktopEntry());
     return Placement(pageIndex, position);
 }
@@ -416,13 +468,17 @@ bool Launcher::convertToPlaceHolderButton(const QString &desktopEntryPath)
     if(!ApplicationPackageMonitor::isInstallerExtraEntry(desktopEntryPath)) {
         QString extraPath = ApplicationPackageMonitor::toInstallerExtraEntryPath(desktopEntryPath);
 
-        if(QFileInfo(extraPath).exists()) {
-            QSharedPointer<LauncherButton> button = findButtonForDesktopEntryPath(desktopEntryPath);
+        if(QFileInfo(extraPath).exists() && dataStore != NULL && !dataStore->isDesktopEntryKnownToBeInvalid(desktopEntryPath)) {
+            QSharedPointer<MDesktopEntry> entry(new MDesktopEntry(extraPath));
+            QString packageState = entry->value(ExtraDirWatcher::DESKTOP_ENTRY_GROUP_MEEGO, ExtraDirWatcher::DESKTOP_ENTRY_KEY_PACKAGE_STATE);
 
-            if(!button.isNull()) {
-                QSharedPointer<MDesktopEntry> entry(new MDesktopEntry(extraPath));
-                button->updateFromDesktopEntry(entry);
-                return true;
+            if (packageState != "installed") {
+                QSharedPointer<LauncherButton> button = findButtonForDesktopEntryPath(desktopEntryPath);
+
+                if(!button.isNull()) {
+                    button->updateFromDesktopEntry(entry);
+                    return true;
+                }
             }
         }
     }
@@ -433,18 +489,25 @@ bool Launcher::convertToPlaceHolderButton(const QString &desktopEntryPath)
 void Launcher::removeLauncherButton(const QString &desktopEntryPath)
 {
     // If the desktop entry can be converted to a placeholder button, the installer-extra entry still exists
-    // and the button is not removed from launcher
+    // in a non-installed state and the button is not removed from launcher
     if(convertToPlaceHolderButton(desktopEntryPath)) {
+        return;
+    }
+
+    // If package is already uninstalling it is already removed from the page
+    if (uninstalling.contains(ApplicationPackageMonitor::toApplicationsEntryPath(desktopEntryPath))) {
         return;
     }
 
     QList<QSharedPointer<LauncherPage> > pages = model()->launcherPages();
 
     foreach (QSharedPointer<LauncherPage> page, pages) {
-        int removedButtonPosition = page->launcherButtonPosition(desktopEntryPath);
-        if (removedButtonPosition > -1) {
-            page->removeButton(desktopEntryPath);
-            break;
+        if (!page.isNull()) {
+            int removedButtonPosition = page->launcherButtonPosition(desktopEntryPath);
+            if (removedButtonPosition > -1) {
+                page->removeButton(desktopEntryPath);
+                break;
+            }
         }
     }
 }
@@ -454,16 +517,18 @@ void Launcher::prunePage(const QString &removedEntry)
     QList<QSharedPointer<LauncherPage> > pages = model()->launcherPages();
 
     foreach (QSharedPointer<LauncherPage> page, pages) {
-        if(page.data() == sender()) {
-            QList<QSharedPointer<LauncherButton> > buttons = page->model()->launcherButtons();
-            if (buttons.count() == 0) {
-                // remove empty page
-                pages.removeOne(page);
-                model()->setLauncherPages(pages);
-            } else {
-                updateButtonPlacementsOnPage(page.data());
+        if (!page.isNull()) {
+            if(page.data() == sender()) {
+                QList<QSharedPointer<LauncherButton> > buttons = page->model()->launcherButtons();
+                if (buttons.count() == 0) {
+                    // remove empty page
+                    pages.removeOne(page);
+                    model()->setLauncherPages(pages);
+                } else {
+                    updateButtonPlacementsOnPage(page.data());
+                }
+                break;
             }
-            break;
         }
     }
 
@@ -476,13 +541,18 @@ bool Launcher::updateLauncherButton(const QSharedPointer<MDesktopEntry> &desktop
 {
     bool found = false;
     foreach (QSharedPointer<LauncherPage> page, model()->launcherPages()) {
-        QSharedPointer<LauncherButton> button = page->button(desktopEntry->fileName());
-        if (!button.isNull()) {
-            updateButtonPlacementInStore(desktopEntry->fileName());
+        if (!page.isNull()) {
+            QSharedPointer<LauncherButton> button = page->button(desktopEntry->fileName());
+            if (!button.isNull()) {
+                // Don't update button when it's already closing
+                if (button->buttonState() != LauncherButtonModel::Closing) {
+                    updateButtonPlacementInStore(desktopEntry->fileName());
 
-            button->updateFromDesktopEntry(desktopEntry);
-            found = true;
-            break;
+                    button->updateFromDesktopEntry(desktopEntry);
+                    found = true;
+                }
+                break;
+            }
         }
     }
     return found;
@@ -491,10 +561,19 @@ bool Launcher::updateLauncherButton(const QSharedPointer<MDesktopEntry> &desktop
 QMap<Launcher::Placement, QString> Launcher::createPlacementMap(const QHash<QString, QVariant> &desktopEntryPlacements)
 {
     QMap<Launcher::Placement, QString> placementMap;
+    int foundDuplicates = 0;
 
     foreach (const QString &desktopEntryPath, desktopEntryPlacements.keys()) {
         Placement placement(desktopEntryPlacements.value(desktopEntryPath).toString());
         if (placement.location == LOCATION_IDENTIFIER) {
+            if (placementMap.contains(placement)) {
+                // For recovering from an error case in which there are duplicate
+                // placements in datastore, just add the button to the end of the page.
+                // (In practice the given placement index is just the count of all entries + found duplicates
+                // as that is for sure greater then the end of the page, and hence places the button to the end.)
+                placement.position = desktopEntryPlacements.count() - 1 + foundDuplicates++;
+            }
+
             placementMap.insert(placement, desktopEntryPath);
         }
     }
@@ -536,6 +615,10 @@ Launcher::Placement Launcher::buttonPlacement(const QString &desktopFileEntry)
 
 void Launcher::updateButtonPlacementInStore(const QString &desktopEntryPath)
 {
+    if(dataStore == NULL) {
+        return;
+    }
+
     // Updating the entry path (possible from installer-extra to applications or other way around)
     // we need to make sure we remove all previous entry paths to avoid multiple instances of one application
     removeButtonPlacementFromStore(ApplicationPackageMonitor::toInstallerExtraEntryPath(desktopEntryPath));
@@ -547,7 +630,9 @@ void Launcher::updateButtonPlacementInStore(const QString &desktopEntryPath)
 
 void Launcher::removeButtonPlacementFromStore(const QString &desktopEntryPath)
 {
-    dataStore->removeDataForDesktopEntry(desktopEntryPath);
+    if(dataStore != NULL) {
+        dataStore->removeDataForDesktopEntry(desktopEntryPath);
+    }
 }
 
 int Launcher::pageIndex(LauncherPage *page)
@@ -555,7 +640,7 @@ int Launcher::pageIndex(LauncherPage *page)
     int pageNum = -1;
     int index = 0;
     foreach(const QSharedPointer<LauncherPage> &sharedPage, model()->launcherPages()) {
-        if (page == sharedPage.data()) {
+        if (!sharedPage.isNull() && page == sharedPage.data()) {
             pageNum = index;
             break;
         }

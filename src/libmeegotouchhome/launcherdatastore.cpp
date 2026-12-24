@@ -27,7 +27,7 @@
 #include "homefiledatastore.h"
 
 static const QString KEY_PREFIX = "DesktopEntries";
-static const char* const FILE_FILTER = "*.desktop";
+static const char* const FILE_FILTER = "*.desktop *.directory";
 
 static const QString DESKTOP_ENTRY_TYPE_KEY = "Desktop Entry/Type";
 static const QString DESKTOP_ONLY_SHOW_IN_KEY = "Desktop Entry/OnlyShowIn";
@@ -38,7 +38,7 @@ LauncherDataStore::LauncherDataStore(MDataStore* dataStore, const QStringList &d
         store(dataStore)
 {
     // Set up the supported desktop entry types
-    supportedDesktopEntryFileTypes << "Application" << "Link";
+    supportedDesktopEntryFileTypes << "Application" << "Directory" << "Link";
 
     // Take only valid directories that exist into account
     foreach (const QString &directory, directories) {
@@ -130,6 +130,9 @@ void LauncherDataStore::updateDesktopEntryFiles()
         updateQueue.append(QDir(directoryPath, FILE_FILTER).entryInfoList(QDir::Files));
     }
 
+    // To prune the non-existent entries, collect still existing invalid entries to a new list and replace the old list with it
+    QStringList stillExistingInvalidEntries;
+
     QSet<QSharedPointer<MDesktopEntry> > addedEntries;
     QHash<QString, QString> addedEntriesData;
     while (!updateQueue.isEmpty()) {
@@ -146,19 +149,25 @@ void LauncherDataStore::updateDesktopEntryFiles()
                     addedEntriesData.insert(desktopEntryPath, QString());
                     addedEntries.insert(desktopEntry);
                 } else {
-                    invalidEntries.append(desktopEntryPath);
+                    stillExistingInvalidEntries.append(desktopEntryPath);
+                    emit desktopEntryRemoved(desktopEntryPath);
                 }
             } else {
                 // Check that entry found already from store is still valid, if not then remove
                 if (!isDesktopEntryValid(desktopEntryPath, supportedDesktopEntryFileTypes)) {
                     removeDataForDesktopEntry(desktopEntryPath);
+                    stillExistingInvalidEntries.append(desktopEntryPath);
                     emit desktopEntryRemoved(desktopEntryPath);
-                    invalidEntries.append(desktopEntryPath);
                 }
             }
             addFilePathToWatcher(desktopEntryPath);
+        } else {
+            stillExistingInvalidEntries.append(desktopEntryPath);
+            emit desktopEntryRemoved(desktopEntryPath);
         }
     }
+
+    invalidEntries = stillExistingInvalidEntries;
 
     // Add new entries to store and emit signals about the additions
     updateDataForDesktopEntries(addedEntriesData);

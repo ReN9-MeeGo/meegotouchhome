@@ -29,10 +29,12 @@
 #define TEST_ANY_OTHER_ATOM 1
 #define TEST_MEEGOTOUCH_VISIBLE_IN_SWITCHER_ATOM 304
 
+static char *gAppName = (char *)"./ut_switcherbutton";
+
 // QCoreApplication stubs to avoid crashing in processEvents()
 QStringList QCoreApplication::arguments()
 {
-    return QStringList();
+    return QStringList(gAppName);
 }
 
 // QTimer stubs (used by Ut_SwitcherButton)
@@ -141,8 +143,7 @@ void Ut_SwitcherButton::initTestCase()
     qRegisterMetaType<Window>("Window");
 
     static int argc = 1;
-    static char *app_name = (char *)"./ut_switcherbutton";
-    app = new HomeApplication(argc, &app_name);
+    app = new HomeApplication(argc, &gAppName);
     mainWindow = MainWindow::instance(true);
     gHomeApplicationStub->stubSetReturnValue("mainWindow", mainWindow);
 }
@@ -196,20 +197,25 @@ void Ut_SwitcherButton::testPrepareGeometryChange()
 
 void Ut_SwitcherButton::testSetVisibleInSwitcherProperty_data()
 {
+    QTest::addColumn<bool>("windowIsIconic");
     QTest::addColumn<bool>("visibleInSwitcher");
     QTest::addColumn<unsigned char>("propertyData");
 
-    QTest::newRow("Visible") << true << (unsigned char)1;
-    QTest::newRow("Not visible") << false << (unsigned char)0;
+    QTest::newRow("Window is iconic, visible") << true << true << (unsigned char)1;
+    QTest::newRow("Window is iconic, not visible") << true << false << (unsigned char)0;
+    QTest::newRow("Window is not iconic, visible") << false << true << (unsigned char)0;
+    QTest::newRow("Window is not iconic, not visible") << false << false << (unsigned char)0;
 }
 
 void Ut_SwitcherButton::testSetVisibleInSwitcherProperty()
 {
+    QFETCH(bool, windowIsIconic);
     QFETCH(bool, visibleInSwitcher);
     QFETCH(unsigned char, propertyData);
 
-    // Set window visible in the Switcher
-    button->setVisibleInSwitcherProperty(visibleInSwitcher);
+    button->setVisibleInSwitcherPropertyUpdatesEnabled(true);
+    button->setWindowIsIconic(windowIsIconic);
+    button->setVisibleInSwitcher(visibleInSwitcher);
 
     // Check correct values passed to X11Wrapper::XChangeProperty()
     QCOMPARE(Ut_SwitcherButton::xChangePropertyWindow, button->xWindow());
@@ -226,10 +232,10 @@ void Ut_SwitcherButton::testSetVisibleInSwitcherProperty()
 void Ut_SwitcherButton::testSetVisibleInSwitcherPropertyNotUpdatedWhenValueDoesNotChange()
 {
     // Set visible and after that set the window to -1
-    button->setVisibleInSwitcherProperty(true);
+    button->setVisibleInSwitcher(true);
     Ut_SwitcherButton::xChangePropertyWindow = -1;
 
-    button->setVisibleInSwitcherProperty(true);
+    button->setVisibleInSwitcher(true);
 
     // Verify that XChangeProperty wasn't called
     QCOMPARE(Ut_SwitcherButton::xChangePropertyWindow, Window(-1));
@@ -238,16 +244,14 @@ void Ut_SwitcherButton::testSetVisibleInSwitcherPropertyNotUpdatedWhenValueDoesN
 void Ut_SwitcherButton::testWhenVisibilityPropertyDisabledThenPropertyChangesOnlyWhenEnabledAgain()
 {
     // Initialize to invisible
-    button->setVisibleInSwitcherProperty(false);
+    button->setWindowIsIconic(true);
+    button->setVisibleInSwitcher(false);
 
-    button->setVisibilityPropertyEnabled(false);
-    button->setVisibleInSwitcherProperty(true);
+    button->setVisibleInSwitcherPropertyUpdatesEnabled(false);
+    button->setVisibleInSwitcher(true);
     QCOMPARE(Ut_SwitcherButton::xChangePropertyWindow, Window(0));
     QCOMPARE(bool(Ut_SwitcherButton::xChangePropertyData[0]), false);
-    button->setVisibilityPropertyEnabled(true);
-    // TODO: this should actually check that setVisibilityPropertyEnabled(true)
-    // causes the visibility to be set based on isOnDisplay()
-    button->setVisibleInSwitcherProperty(true);
+    button->setVisibleInSwitcherPropertyUpdatesEnabled(true);
     QCOMPARE(Ut_SwitcherButton::xChangePropertyWindow, button->xWindow());
     QCOMPARE(bool(Ut_SwitcherButton::xChangePropertyData[0]), true);
 }
@@ -255,7 +259,7 @@ void Ut_SwitcherButton::testWhenVisibilityPropertyDisabledThenPropertyChangesOnl
 void Ut_SwitcherButton::testWhenSwitcherButtonDeletedThenVisibleInSwitcherSetFalse()
 {
     SwitcherButton *testButton = new SwitcherButton;
-    testButton->setVisibleInSwitcherProperty(true);
+    testButton->setVisibleInSwitcher(true);
     delete testButton;
     QCOMPARE(bool(Ut_SwitcherButton::xChangePropertyData[0]), false);
 }

@@ -46,6 +46,9 @@ private slots:
     void testUpdatingPackageStateWhenDesktopEntryChanges_data();
     void testUpdatingPackageStateWhenDesktopEntryChanges();
     void testUpdatingPackageStateWhenDesktopEntryChangesDuringInstallation();
+    void testUpdatingPackageStateWhenDesktopEntryChangesToInstalledDuringUninstallation();
+    void testUpdatingPackageStateWhenDesktopEntryChangesToBrokenDuringUninstallation();
+    void testRemovingPackageDataWhenDesktopEntryIsRemoved_data();
     void testRemovingPackageDataWhenDesktopEntryIsRemoved();
     void testDownloadProgressSignal_data();
     void testDownloadProgressSignal();
@@ -55,10 +58,12 @@ private slots:
     void testInstallSuccessSignalWithErrorAndPackageBroken();
     void testInstallSuccessSignalWithErrorAndPackageNotBroken();
     void testUninstallSignal();
+    void testUninstallSuccessSignal();
+    void testUninstallPackageBrokenSignal();
     void testIsInstallerExtraEntry();
 
 private:
-    void initializeEntries(int count, const QStringList &states, bool packageRemovable = true);
+    void initializeEntries(int count, const QStringList &states, bool packageRemovable = true, bool packageHadError = false);
 
     // MApplication
     MApplication *app;

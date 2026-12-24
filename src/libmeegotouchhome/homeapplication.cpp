@@ -82,11 +82,34 @@ HomeApplication::HomeApplication(int &argc, char **argv, const QString& appIdent
 
     // Initialize the X11 atoms used in the UI components
     WindowInfo::initializeAtoms();
+
+    // Configure the timer for signaling end of user activity
+    userActivityTimer.setInterval(10000);
+    userActivityTimer.setSingleShot(true);
+    connect(&userActivityTimer, SIGNAL(timeout()), this, SIGNAL(userActivityStateChanged()));
 }
 
 HomeApplication::~HomeApplication()
 {
     delete homeScreenService;
+}
+
+bool HomeApplication::notify(QObject *receiver, QEvent *e)
+{
+    switch(e->type()) {
+    case QEvent::MouseButtonPress:
+    case QEvent::MouseButtonRelease:
+    case QEvent::MouseMove:
+        if(!userActivityTimer.isActive()) {
+            emit userActivityStateChanged(true);
+        }
+        userActivityTimer.start();
+        break;
+    default:
+        break;
+    }
+
+    return MApplication::notify(receiver, e);
 }
 
 void HomeApplication::addXEventListener(XEventListener *listener)

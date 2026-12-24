@@ -33,7 +33,6 @@ HEADERS += \
     $$SRCDIR/switcherstyle.h \
     $$SRCDIR/switcherbasestyle.h \
     $$SRCDIR/switcherbutton.h \
-    $$SRCDIR/switcherbuttonmodel.h \
-    $$SRCDIR/windowinfo.h
+    $$SRCDIR/switcherbuttonmodel.h
 
 include(../common_bot.pri)

@@ -141,6 +141,36 @@ protected:
      */
     Placement buttonPlacement(const QString &desktopEntryFile);
 
+    /*!
+     * Returns a page for adding a new launcher button.
+     * Returns the last page from page list. If current last page doesn't have space for a new button,
+     * then an empty page is added to the end and returned.
+     *
+     * \param pages The page list from where to get the page and which to update if necessary
+     */
+    virtual QSharedPointer<LauncherPage> pageForNewButton(QList<QSharedPointer<LauncherPage> > &pages);
+
+    /*!
+     * Remove empty pages from the given page list.
+     *
+     * \param pages the page list to be updated
+     */
+    virtual void removeEmptyPages(QList<QSharedPointer<LauncherPage> > &pages);
+
+    /*!
+     * Sets the maximum page size of a LauncherPage if defined.
+     *
+     * \param page the LauncherPage whose maximum size should be set
+     */
+    void setMaximumPageSizeIfNecessary(QSharedPointer<LauncherPage> &page);
+
+    /*!
+     * Removes button placement from the launcher data store.
+     *
+     * \param desktopEntryPath Desktop entry path to the desktop entry that button represents
+     */
+    void removeButtonPlacementFromStore(const QString &desktopEntryPath);
+
 signals:
     /*!
      * Signal sent when a launcher button was clicked.
@@ -228,8 +258,13 @@ public slots:
      */
     virtual void removeLauncherButton(const QString &desktopEntryPath);
 
-private slots:
+protected slots:
+    /*!
+     * Updates pages according to the contents of the data store.
+     */
+    virtual void updatePagesFromDataStore();
 
+private slots:
     /*!
      * Add a launcher button to launcher.
      *
@@ -249,11 +284,6 @@ private slots:
     bool updateLauncherButton(const QSharedPointer<MDesktopEntry> &desktopEntry);
 
     /*!
-     * Updates pages according to the contents of the data store.
-     */
-    void updatePagesFromDataStore();
-
-    /*!
      * Cleans up the page that sent a signal to this slot after button removal. Removes the
      * page if it became empty, updates button placements otherwise.
      *
@@ -266,7 +296,7 @@ private:
      * Get desktop entry placement in datastore
      *
      * \param desktopEntryPath Path to desktop entry
-     * \return Placement of the entry, if entry is not in datastore then null placement is returned
+     * \return Placement of the entry, if entry is not in the datastore or the datastore is not set then null placement is returned
      */
     Launcher::Placement entryPlacementInDatastore(const QString &desktopEntryPath);
 
@@ -277,14 +307,6 @@ private:
      * \return pointer to the button, or null if the button was not found
      */
     QSharedPointer<LauncherButton> findButtonForDesktopEntryPath(const QString &desktopEntryPath);
-
-    /*!
-     * Add a new launcher button to given pages.
-     *
-     * \param desktopEntryPath Path to desktop entry that button should represent
-     * \param pages List of pages where button is to be added
-     */
-    void addNewLauncherButtonToPages(const QString &desktopEntryPath, QList<QSharedPointer<LauncherPage> > &pages);
 
     /*!
      * Appends given launcher button to given pages.
@@ -313,13 +335,6 @@ private:
      * \param pages the page list to be updated
      */
     void addDesktopEntriesWithUnknownPlacements(QList<QSharedPointer<LauncherPage> > &pages);
-
-    /*!
-     * Remove empty pages from the given page list.
-     *
-     * \param pages the page list to be updated
-     */
-    void removeEmptyPages(QList<QSharedPointer<LauncherPage> > &pages);
 
     /*!
      * Creates a map that contains the placement of each given desktop entry in the launcher.
@@ -358,20 +373,6 @@ private:
      */
     void updateButtonPlacementInStore(const QString &desktopEntryPath);
 
-    /*!
-     * Removes button placement from the launcher data store.
-     *
-     * \param desktopEntryPath Desktop entry path to the desktop entry that button represents
-     */
-    void removeButtonPlacementFromStore(const QString &desktopEntryPath);
-
-    /*!
-     * Sets the maximum page size of a LauncherPage if defined.
-     *
-     * \param page the LauncherPage whose maximum size should be set
-     */
-    void setMaximumPageSizeIfNecessary(QSharedPointer<LauncherPage> &page);
-
     //! Returns index of given page
     int pageIndex(LauncherPage *page);
 
@@ -395,6 +396,9 @@ private:
 
     //! Whether the launcher has been initialized or not
     bool initialized;
+
+    //! This list contains application desktop entries of applications which are currently uninstalling
+    QStringList uninstalling;
 
 #ifdef UNIT_TEST
     friend class Ut_Launcher;

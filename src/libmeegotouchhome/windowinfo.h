@@ -24,6 +24,7 @@
 #include <QHash>
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
+#include <X11/Xatom.h>
 #include <QExplicitlySharedDataPointer>
 
 class WindowData;
@@ -47,6 +48,10 @@ public:
     static Atom SkipTaskbarAtom;
     static Atom InputWindowAtom;
     static Atom NameAtom;
+    static Atom WMStateAtom;
+
+    //! The error code of last X error
+    static unsigned char xErrorCode;
 
     /*!
      * Constructs a WindowInfo that contains information about an open window.
@@ -95,6 +100,12 @@ public:
     QList<Atom> states() const;
 
     /*!
+     * Gets the window manager states for this window \s WindowType
+     * \return the window manager states
+     */
+    QList<Atom> wmStates() const;
+
+    /*!
      * Gets the window ID.
      *
      * \return the Window
@@ -127,11 +138,13 @@ private:
     /*!
      * Gets the atoms and places them into the list
      */
-    QList<Atom> getWindowProperties(Window winId, Atom propertyAtom, long maxCount = 16L);
+    QList<Atom> getWindowProperties(Window winId, Atom propertyAtom, long maxCount = 16L, Atom reqType = XA_ATOM);
+
+    //! Handles X errors
+    static int handleXError(Display *display, XErrorEvent *event);
 
     //! The explicitly shared data object \c WindowData
     QExplicitlySharedDataPointer<WindowData> d;
-
 };
 
 //! Comparison operator for WindowInfo objects

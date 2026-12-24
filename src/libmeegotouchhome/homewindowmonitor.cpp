@@ -18,7 +18,7 @@
 ****************************************************************************/
 
 #include <MApplication>
-#include <MWindow>
+#include "mainwindow.h"
 #include "homewindowmonitor.h"
 #include "x11wrapper.h"
 
@@ -106,6 +106,11 @@ bool HomeWindowMonitor::handleXEvent(const XEvent& event)
             }
         }
         eventHandled = true;
+    } else if (event.type == VisibilityNotify) {
+        XVisibilityEvent *xevent = (XVisibilityEvent *)&event;
+        if (xevent->state == VisibilityFullyObscured && xevent->window == MainWindow::instance()->winId()) {
+            emit mainWindowFullyObscured();
+        }
     }
 
     return eventHandled;
@@ -129,6 +134,7 @@ QList<Window> HomeWindowMonitor::windowStackingOrder() const
         for (unsigned int i = 0; i < numWindowItems; i++) {
             stackingWindowList.append(windows[i]);
         }
+        X11Wrapper::XFree(windowData);
     }
 
     return stackingWindowList;

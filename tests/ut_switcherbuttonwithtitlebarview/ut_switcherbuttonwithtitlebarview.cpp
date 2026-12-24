@@ -31,10 +31,12 @@
 
 MainWindow *Ut_SwitcherButtonWithTitleBarView::mainWindow = NULL;
 
+static char *gAppName = (char *)"./ut_switcherbuttonwithtitlebarview";
+
 // QCoreApplication stubs to avoid crashing in processEvents()
 QStringList QCoreApplication::arguments()
 {
-    return QStringList();
+    return QStringList(gAppName);
 }
 
 // Test switcher button implementation
@@ -87,8 +89,7 @@ void Ut_SwitcherButtonWithTitleBarView::cleanup()
 void Ut_SwitcherButtonWithTitleBarView::initTestCase()
 {
     static int argc = 1;
-    static char *app_name = (char *)"./ut_switcherbuttonview";
-    app = new TestHomeApplication(argc, &app_name);
+    app = new TestHomeApplication(argc, &gAppName);
     mainWindow = MainWindow::instance(true);
     gHomeApplicationStub->stubSetReturnValue("mainWindow", mainWindow);
 }

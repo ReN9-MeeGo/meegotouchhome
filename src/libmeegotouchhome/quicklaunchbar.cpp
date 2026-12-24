@@ -59,8 +59,9 @@ void QuickLaunchBar::setApplicationPackageMonitor(ApplicationPackageMonitor *pac
 {
     this->packageMonitor = packageMonitor;
 
-    connect(packageMonitor, SIGNAL(packageStateUpdated(QSharedPointer<MDesktopEntry>, QString, ApplicationPackageMonitor::PackageState, bool)),
-        this, SLOT(updateButtonState(QSharedPointer<MDesktopEntry>, QString, ApplicationPackageMonitor::PackageState, bool)));
+    if (packageMonitor != NULL) {
+        connect(packageMonitor, SIGNAL(packageStateUpdated(QSharedPointer<MDesktopEntry>, QString, ApplicationPackageMonitor::PackageState, bool)), this, SLOT(updateButtonState(QSharedPointer<MDesktopEntry>, QString, ApplicationPackageMonitor::PackageState, bool)));
+    }
 }
 
 void QuickLaunchBar::updateButtonState(const QSharedPointer<MDesktopEntry> &desktopEntry, const QString &packageName, ApplicationPackageMonitor::PackageState state, bool packageRemovable)
@@ -127,6 +128,7 @@ LauncherButton *QuickLaunchBar::createLauncherButton(const QString &desktopEntry
     LauncherButton *button = new LauncherButton(desktopEntry);
     button->setObjectName("QuickLaunchBarButton");
     connect(button, SIGNAL(clicked()), this, SIGNAL(launcherButtonClicked()));
+    connect(button, SIGNAL(clicked()), button, SLOT(disableLaunchingState()), Qt::QueuedConnection);
     return button;
 }
 

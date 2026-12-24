@@ -36,7 +36,8 @@ public:
             transientFor(0),
             title(),
             types(),
-            states()
+            states(),
+            wmStates()
     {
     }
 
@@ -45,7 +46,8 @@ public:
             window(source.window),
             transientFor(source.transientFor),
             types(source.types),
-            states(source.states)
+            states(source.states),
+            wmStates(source.states)
     {
     }
 
@@ -68,6 +70,9 @@ public:
 
     //! The status atoms of this window
     QList<Atom> states;
+
+    //! The window manager status atoms of this window
+    QList<Atom> wmStates;
 };
 
 
@@ -85,6 +90,8 @@ Atom WindowInfo::MenuAtom;
 Atom WindowInfo::SkipTaskbarAtom;
 Atom WindowInfo::NameAtom;
 Atom WindowInfo::InputWindowAtom;
+Atom WindowInfo::WMStateAtom;
+unsigned char WindowInfo::xErrorCode = Success;
 
 void WindowInfo::initializeAtoms()
 {
@@ -102,6 +109,7 @@ void WindowInfo::initializeAtoms()
         SkipTaskbarAtom = X11Wrapper::XInternAtom(dpy, "_NET_WM_STATE_SKIP_TASKBAR", False);
         NameAtom = X11Wrapper::XInternAtom(dpy, "_NET_WM_NAME", False);
         InputWindowAtom = X11Wrapper::XInternAtom(dpy, "_NET_WM_WINDOW_TYPE_INPUT", False);
+        WMStateAtom = X11Wrapper::XInternAtom(dpy, "WM_STATE", False);
         atomsInitialized = true;
     }
 }
@@ -168,6 +176,11 @@ QList<Atom> WindowInfo::states() const
     return d->states;
 }
 
+QList<Atom> WindowInfo::wmStates() const
+{
+    return d->wmStates;
+}
+
 bool operator==(const WindowInfo &wi1, const WindowInfo &wi2)
 {
     return wi1.window() == wi2.window();
@@ -193,15 +206,27 @@ bool WindowInfo::updateWindowTitle()
 
 void WindowInfo::updateWindowProperties()
 {
-    d->types = getWindowProperties(d->window, WindowInfo::TypeAtom);
-    d->states = getWindowProperties(d->window, WindowInfo::StateAtom);
+    // It is possible that the window has already been closed so check for errors.
+    // XSync() needs to be called so that previous errors go to the original handler.
+    X11Wrapper::XSync(QX11Info::display(), FALSE);
+    XErrorHandler errh = X11Wrapper::XSetErrorHandler(handleXError);
+    xErrorCode = Success;
 
-    if (!X11Wrapper::XGetTransientForHint(QX11Info::display(), d->window, &d->transientFor) || d->transientFor == d->window) {
-        d->transientFor = 0;
+    Window transientFor;
+    Status status = X11Wrapper::XGetTransientForHint(QX11Info::display(), d->window, &transientFor);
+
+    if (xErrorCode == Success) {
+        d->transientFor = (status != 0 && transientFor != d->window) ? transientFor : 0;
+        d->types = getWindowProperties(d->window, WindowInfo::TypeAtom);
+        d->states = getWindowProperties(d->window, WindowInfo::StateAtom);
+        d->wmStates = getWindowProperties(d->window, WindowInfo::WMStateAtom, 1, WindowInfo::WMStateAtom);
     }
+
+    // Reset the error handler
+    X11Wrapper::XSetErrorHandler(errh);
 }
 
-QList<Atom> WindowInfo::getWindowProperties(Window winId, Atom propertyAtom, long maxCount)
+QList<Atom> WindowInfo::getWindowProperties(Window winId, Atom propertyAtom, long maxCount, Atom reqType)
 {
     QList<Atom> properties;
     Atom actualType;
@@ -209,7 +234,7 @@ QList<Atom> WindowInfo::getWindowProperties(Window winId, Atom propertyAtom, lon
     unsigned long numTypeItems, bytesLeft;
     unsigned char *typeData = NULL;
 
-    Status result = X11Wrapper::XGetWindowProperty(QX11Info::display(), winId, propertyAtom, 0L, maxCount, False, XA_ATOM, &actualType, &actualFormat, &numTypeItems, &bytesLeft, &typeData);
+    Status result = X11Wrapper::XGetWindowProperty(QX11Info::display(), winId, propertyAtom, 0L, maxCount, False, reqType, &actualType, &actualFormat, &numTypeItems, &bytesLeft, &typeData);
     if (result == Success) {
         Atom *type = (Atom *) typeData;
         for (unsigned int n = 0; n < numTypeItems; n++) {
@@ -218,6 +243,13 @@ QList<Atom> WindowInfo::getWindowProperties(Window winId, Atom propertyAtom, lon
         X11Wrapper::XFree(typeData);
     }
     return properties;
+}
+
+int WindowInfo::handleXError(Display *, XErrorEvent *event)
+{
+    xErrorCode = event->error_code;
+
+    return 0;
 }
 
 uint qHash(WindowInfo wi) {

@@ -16,7 +16,6 @@
 ** of this file.
 **
 ****************************************************************************/
-
 #include "pagedpanning.h"
 #include <stdlib.h>
 #include <QtGlobal>
@@ -41,10 +40,12 @@ PagedPanning::PagedPanning(QObject* parent) : MPhysics2DPanning(parent),
                                               targetPage_(0),
                                               initialPage(0),
                                               previousPageWidth(0),
+                                              pressPosition(-1, -1),
                                               distanceToPressPosition(0),
                                               initialTargetPageVelocityThreshold(0),
                                               wrapMode(false),
-                                              pageWrapping(false)
+                                              pageWrapping(false),
+                                              panning(false)
 {
     // Whenever panning stops for reason or the other, make sure the
     // view ends up on top of a page.
@@ -211,6 +212,8 @@ void PagedPanning::panToCurrentPage()
         snapMode = true;
         start();
     }
+
+    panning = false;
     emit pageIsPanning(false);
 }
 
@@ -305,12 +308,13 @@ void PagedPanning::pointerPress(const QPointF &pos)
     snapMode = false;
     pageWrapping = false;
 
+    panning = true;
     emit pageIsPanning(true);
 }
 
 void PagedPanning::pointerMove(const QPointF &pos)
 {
-    if(!enabled()) {
+    if(!enabled() || !panning) {
         return;
     }
 
@@ -343,9 +347,12 @@ void PagedPanning::pointerMove(const QPointF &pos)
 
 void PagedPanning::pointerRelease()
 {
-    if(!enabled()) {
+    if(!enabled() || pressPosition == QPointF(-1, -1)) {
         return;
     }
+
+    // Press position -1, -1 is used to signify the pointer has not been pressed
+    pressPosition = QPointF(-1, -1);
 
     MPhysics2DPanning::pointerRelease();
 

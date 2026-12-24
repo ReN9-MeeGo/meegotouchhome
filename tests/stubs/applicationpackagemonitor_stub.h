@@ -29,10 +29,10 @@ class ApplicationPackageMonitorStub : public StubBase {
 
 // 2. IMPLEMENT STUB
 void ApplicationPackageMonitorStub::ApplicationPackageMonitorConstructor() {
-
+  stubMethodEntered("ApplicationPackageMonitor");
 }
 void ApplicationPackageMonitorStub::ApplicationPackageMonitorDestructor() {
-
+  stubMethodEntered("~ApplicationPackageMonitor");
 }
 void ApplicationPackageMonitorStub::updatePackageStates() {
   stubMethodEntered("updatePackageStates");

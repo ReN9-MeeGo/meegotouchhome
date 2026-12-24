@@ -75,24 +75,6 @@ public:
     //! \reimp_end
 
     /*!
-     * Queries if this data store is readable. If this method returns \c true you
-     * can use the reading methods of this class (\c value, \c allKeys, \c contains).
-     * If this method returns \c false, the reading methods don't provide the real data.
-     * \sa value, allKeys, contains
-     * \return \c true if the data store can be read.
-     */
-    bool isReadable() const;
-
-    /*!
-     * Queries if this data store is writable. If this method returns \c true you
-     * can use the writing methods of this class (\c setValue, \c remove, \c clear).
-     * If this method returns \c false, the writing methods don't modify the data store.
-     * \sa setValue, remove, clear
-     * \return \c true if the data store can be written.
-     */
-    bool isWritable() const;
-
-    /*!
      * Creates values to data store from given hash of key value pairs.
      * With this method QSetting sync (file write) is done only once, which
      * provides better performance then createValue() when storing multiple values.
@@ -108,12 +90,28 @@ private:
      */
     void takeSnapshot();
 
+private slots:
+    /*!
+     * Sets whether syncing the datastore to the file is disabled or not
+     * \param disabled the new state
+     */
+    void setSyncDisabled(bool disabled);
+
+    /*!
+     * Writes the contents of the datastore to the file
+     */
+    void sync();
+
 protected:
     HomeFileDataStorePrivate * const d_ptr;
 
 private:
     Q_DECLARE_PRIVATE(HomeFileDataStore)
     Q_DISABLE_COPY(HomeFileDataStore)
+
+#ifdef UNIT_TEST
+    friend class Ut_HomeFileDataStore;
+#endif
 };
 
 #endif

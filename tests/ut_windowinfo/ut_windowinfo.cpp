@@ -27,6 +27,7 @@
 #define ATOM_TYPE_DESKTOP 3
 #define ATOM_TYPE_TEXT_PROPERTY 4
 #define ATOM_STATE 5
+#define ATOM_WM_STATE 5
 
 Atom X11Wrapper::XInternAtom(Display *, const char* atom_name, Bool)
 {
@@ -36,6 +37,8 @@ Atom X11Wrapper::XInternAtom(Display *, const char* atom_name, Bool)
         return ATOM_TYPE_TEXT_PROPERTY;
     } else if (strcmp(atom_name, "_NET_WM_STATE") == 0) {
         return ATOM_STATE;
+    } else if (strcmp(atom_name, "WM_STATE") == 0) {
+        return ATOM_WM_STATE;
     }
     return 0;
 }
@@ -64,6 +67,13 @@ int X11Wrapper::XGetWindowProperty(Display *, Window , Atom property, long , lon
         *prop_return = new unsigned char[1 * sizeof(Atom)];
         Atom* atom = (Atom *) * prop_return;
         atom[0] = ATOM_STATE;
+        return Success;
+    } else if (property == ATOM_WM_STATE) {
+        *nitems_return = 2;
+        *prop_return = new unsigned char[2 * sizeof(Atom)];
+        Atom* atom = (Atom *) * prop_return;
+        atom[0] = IconicState;
+        atom[1] = 0;
         return Success;
     }
     return BadAtom;
@@ -135,9 +145,12 @@ int X11Wrapper::XSync(Display *, Bool)
     return 0;
 }
 
-XErrorHandler X11Wrapper::XSetErrorHandler(XErrorHandler)
+XErrorHandler x11WrapperXErrorHandler = NULL;
+XErrorHandler X11Wrapper::XSetErrorHandler(XErrorHandler handler)
 {
-    return 0;
+    XErrorHandler oldHandler = x11WrapperXErrorHandler;
+    x11WrapperXErrorHandler = handler;
+    return oldHandler;
 }
 
 int X11Wrapper::XChangeProperty(Display *, Window, Atom, Atom, int, int, unsigned char *, int)
@@ -150,11 +163,19 @@ Status X11Wrapper::XSendEvent(Display *, Window, Bool, long, XEvent *)
     return 0;
 }
 
+bool x11WrapperXGetTransientForHintFails = false;
 Window x11WrapperTransientForHint;
-Status X11Wrapper::XGetTransientForHint(Display *, Window, Window *prop_return)
+Status X11Wrapper::XGetTransientForHint(Display *display, Window, Window *prop_return)
 {
-    *prop_return = x11WrapperTransientForHint;
-    return 1;
+    if (!x11WrapperXGetTransientForHintFails) {
+        *prop_return = x11WrapperTransientForHint;
+        return 1;
+    } else {
+        XErrorEvent error;
+        error.error_code = BadWindow;
+        x11WrapperXErrorHandler(display, &error);
+        return 0;
+    }
 }
 
 void Ut_WindowInfo::initTestCase()
@@ -176,6 +197,8 @@ void Ut_WindowInfo::init()
 void Ut_WindowInfo::cleanup()
 {
     delete windowInfo;
+    x11WrapperXErrorHandler = NULL;
+    x11WrapperXGetTransientForHintFails = false;
 }
 
 void Ut_WindowInfo::testGetters()
@@ -191,6 +214,7 @@ void Ut_WindowInfo::testGetters()
     QCOMPARE(windowInfo->title(), QString("WindowTitleXGetWMName"));
     QCOMPARE(windowInfo->types().count(), 2);
     QCOMPARE(windowInfo->states().count(), 1);
+    QCOMPARE(windowInfo->wmStates().count(), 1);
 
     x11WrapperTransientForHint = 5;
     windowInfo->updateWindowProperties();
@@ -201,6 +225,24 @@ void Ut_WindowInfo::testCreatingAnotherWindowInfoWithSameWindowIdDoesNotQueryX()
 {
     WindowInfo anotherWindowInfo(windowInfo->window());
     QCOMPARE(gXGetTextPropertyCallCount, 0);
+}
+
+void Ut_WindowInfo::testUpdateWindowPropertiesHandlesErrors()
+{
+    x11WrapperTransientForHint = 5;
+    QList<Atom> types = windowInfo->types();
+    QList<Atom> states = windowInfo->states();
+    QList<Atom> wmStates = windowInfo->wmStates();
+    windowInfo->updateWindowProperties();
+
+    // If getting the properties fails the old properties should not be touched
+    x11WrapperTransientForHint = 3;
+    x11WrapperXGetTransientForHintFails = true;
+    windowInfo->updateWindowProperties();
+    QCOMPARE(windowInfo->types(), types);
+    QCOMPARE(windowInfo->states(), states);
+    QCOMPARE(windowInfo->wmStates(), wmStates);
+    QCOMPARE(windowInfo->transientFor(), (Window)5);
 }
 
 QTEST_MAIN(Ut_WindowInfo)

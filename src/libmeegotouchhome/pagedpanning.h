@@ -229,6 +229,9 @@ private:
     //! If true, the page is currently being wrapped
     bool pageWrapping;
 
+    //! Whether page is currently panning
+    bool panning;
+
 #ifdef UNIT_TEST
     //! Test unit is defined as a friend of production code to access private members
     friend class Ut_PagedPanning;

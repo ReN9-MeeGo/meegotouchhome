@@ -112,22 +112,24 @@ void LauncherButtonProgressIndicatorView::reloadFrames()
                                                     .arg(i);
             const QPixmap *p = MTheme::pixmap(frame_name);
 
-            // If the size is different in style and for pixmap, consider the pixmap invalid (MTheme::pixmap() returns default
-            // pixmap when icon id is not found so this is the only way to know whether icon was found from theme or not).
-            // If pixmap is invalid then try the different naming convention. (This is a workaround for bug NB#258902.)
-            if (i < 10 && (p->size().height() != style()->baseImageSize() || p->size().width() != style()->baseImageSize())) {
-                // Try naming convention where there is 0 before a single digit index
-                frame_name = QString("%1_%2_0%3").arg(style()->baseImageName())\
-                                                    .arg(style()->baseImageSize())\
-                                                    .arg(i);
+            if (p != NULL) {
+                // If the size is different in style and for pixmap, consider the pixmap invalid (MTheme::pixmap() returns default
+                // pixmap when icon id is not found so this is the only way to know whether icon was found from theme or not).
+                // If pixmap is invalid then try the different naming convention. (This is a workaround for bug NB#258902.)
+                if (i < 10 && (p->size().height() != style()->baseImageSize() || p->size().width() != style()->baseImageSize())) {
+                    // Try naming convention where there is 0 before a single digit index
+                    frame_name = QString("%1_%2_0%3").arg(style()->baseImageName())\
+                                                        .arg(style()->baseImageSize())\
+                                                        .arg(i);
 
-                if (p) {
-                    MTheme::releasePixmap(p);
+                    if (p != NULL) {
+                        MTheme::releasePixmap(p);
+                    }
+
+                    p = MTheme::pixmap(frame_name);
                 }
-
-                p = MTheme::pixmap(frame_name);
+                animationPixmaps << p;
             }
-            animationPixmaps << p;
         }
     }
 }

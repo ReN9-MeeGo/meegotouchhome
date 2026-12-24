@@ -171,6 +171,9 @@ private slots:
     void testMovingToNearestPageWhenVelocityIsTooSmall();
     void testMovingToOriginalPageWhenVelocityIsNotTowardsOriginalTarget();
 
+    void testPointerReleaseWithoutPressDoesNothing();
+    void testPointerMoveWithoutPressDoesNothing();
+
 private:
     // MApplication
     MApplication *app;
