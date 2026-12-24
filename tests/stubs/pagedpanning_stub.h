@@ -48,6 +48,7 @@ public:
     virtual void pointerMove(const QPointF &pos);
     virtual void pointerRelease();
     virtual void panToCurrentPage();
+    virtual void setPageSpacing(int spacing);
 };
 
 void PagedPanningStub::PagedPanningConstructor(QObject *parent) {
@@ -176,6 +177,11 @@ void PagedPanningStub::panToCurrentPage() {
     stubMethodEntered("panToCurrentPage");
 }
 
+void PagedPanningStub::setPageSpacing(int spacing) {
+    QList<ParameterBase*> params;
+    params.append(new Parameter<int>(spacing));
+    stubMethodEntered("setPageSpacing",params);
+}
 
 PagedPanningStub gDefaultPagedPanningStub;
 PagedPanningStub* gPagedPanningStub = &gDefaultPagedPanningStub;
@@ -269,6 +275,10 @@ void PagedPanning::pointerRelease() {
 
 void PagedPanning::panToCurrentPage() {
     gPagedPanningStub->panToCurrentPage();
+}
+
+void PagedPanning::setPageSpacing(int spacing) {
+   gPagedPanningStub->setPageSpacing(spacing);
 }
 
 #endif

@@ -727,4 +727,21 @@ void Ut_PagedPanning::testPointerMoveWithoutPressDoesNothing()
     QCOMPARE(spy.count(), 0);
 }
 
+void Ut_PagedPanning::testPageWidthCalculationWhenPagesHaveSpacing()
+{
+    // no spacing
+    float pageWidth = 50;
+    int   pageCount = 3;
+    m_subject->setRange(QRectF(0, 0, pageWidth * pageCount - pageWidth, 1));
+    m_subject->setPageCount(pageCount);
+    QCOMPARE(m_subject->pageWidth(), pageWidth);
+
+    // with spacing
+    int spacing = 1;
+    m_subject->setRange(QRectF(0, 0, (pageWidth + spacing) * pageCount - pageWidth, 1));
+    m_subject->setPageSpacing(spacing);
+    QCOMPARE(m_subject->pageWidth(), pageWidth + spacing);
+}
+
+
 QTEST_APPLESS_MAIN(Ut_PagedPanning)

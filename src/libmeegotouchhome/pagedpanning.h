@@ -124,6 +124,12 @@ public:
     void setPageWrapMode(bool enable);
 
     /*!
+     * Sets the amount of spacing between the pages
+     * \param spacing the spacing in pixels
+     */
+    void setPageSpacing(int spacing);
+
+    /*!
      * Queries the current page wrap mode.
      */
     bool pageWrapMode() const;
@@ -231,6 +237,9 @@ private:
 
     //! Whether page is currently panning
     bool panning;
+
+    //! Spacing between the pages
+    int pageSpacing;
 
 #ifdef UNIT_TEST
     //! Test unit is defined as a friend of production code to access private members

@@ -1,13 +1,32 @@
-meegotouchhome (1.2.20-1+0m7) unstable; urgency=low
+meegotouchhome (1.3.2-1) unstable; urgency=low
 
-  * This entry has been added by BIFH queue processor
-    version has been changed to 1.2.20-1+0m7
+  * Fixes: NB#297475 - Wrong exception dialog shown when error icon is tapped while file installation is still ongoing
 
- -- BIFH Bot <sysint@maemo.research.nokia.com>  Wed, 11 Jan 2012 14:28:23 +0200
+ -- Vesa Halttunen <vesa.halttunen@nokia.com>  Tue, 21 Feb 2012 17:19:36 +0200
+
+meegotouchhome (1.3.1-1) unstable; urgency=low
+
+  * Fixes: NB#297475 - Wrong exception dialog shown when error icon is tapped while file installation is still ongoing
+
+ -- Vesa Halttunen <vesa.halttunen@nokia.com>  Mon, 20 Feb 2012 17:25:16 +0200
+
+meegotouchhome (1.3.0-2) unstable; urgency=low
+
+  * Fixes: NB#293447 - Home screen often freezes for a moment when rearranging the Launcher
+  * Fixes: NB#294638 - Removing a folder button and same time adding a new folder gets the launcher data store in inconsistent state
+  * Fixes: NB#287769 - Inconsistent opening links from application matrix when default browser is set
+  * Fixes: NB#293999 - Blank screen is displayed when swiping Task manager screen to same direction at the same time with two fingers
+  * Fixes: NB#296242 - Download icon stays in application launcher when "NotShowIn=X-MeeGo" in desktop file
+  * Fixes: NB#296681 - Spurious _MEEGOTOUCH_VISIBLE_IN_SWITCHER PropertyNotify events delivered to non-visible background applications when switching from Event feed screen to Application Icon screen
+  * Fixes: NB#296384 - Inactive launcher entry shown after uninstalling a broken installation
+  * Fixes: NB#296967 - Application icon is not visible after application uninstallation and reinstallation
+
+ -- Vesa Halttunen <vesa.halttunen@nokia.com>  Wed, 25 Jan 2012 16:14:55 +0200
 
 meegotouchhome (1.2.20-1) unstable; urgency=low
 
-  * Fixes: NB#296242 - Download icon stays in application launcher when "NotShowIn=X-MeeGo" in desktop file
+  * Fixes: NB#293999 - Blank screen is displayed when swiping Task manager screen to same direction at the same time with two fingers
+  * Fixes: NB#287769 - Inconsistent opening links from application matrix when default browser is set
 
  -- Vesa Halttunen <vesa.halttunen@nokia.com>  Wed, 11 Jan 2012 14:28:22 +0200
 

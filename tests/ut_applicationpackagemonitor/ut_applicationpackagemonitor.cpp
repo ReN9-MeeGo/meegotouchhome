@@ -34,6 +34,7 @@ static const QString PACKAGE_MANAGER_DBUS_PATH = "/com/nokia/package_manager";
 static const QString PACKAGE_MANAGER_DBUS_INTERFACE = "com.nokia.package_manager";
 
 static const QString OPERATION_INSTALL = "Install";
+static const QString OPERATION_INSTALL_FILE = "InstallFile";
 static const QString OPERATION_UNINSTALL = "Uninstall";
 static const QString OPERATION_REFRESH = "Refresh";
 static const QString OPERATION_UPGRADE = "Upgrade";
@@ -83,9 +84,16 @@ QString MDesktopEntry::value(const QString &group, const QString &key) const
     return g_desktopEntryValue.value(g_desktopEntryFileName.value(this)).value(group+"/"+key);
 }
 
+QStringList qFileExistingPrefixes;
 bool QFile::exists(const QString &filename)
 {
-    bool fileExists = filename.startsWith(QDir::homePath());
+    bool fileExists = false;
+    foreach (const QString &prefix, qFileExistingPrefixes) {
+        fileExists |= filename.startsWith(prefix);
+        if (fileExists) {
+            break;
+        }
+    }
 
     if (!fileExists) {
         FILE *file = fopen(filename.toUtf8().constData(), "r");
@@ -103,15 +111,18 @@ bool QFile::exists(const QString &filename)
 const static QString INSTALLER_EXTRA_ENTRY_NAME_TEMPLATE("/null/dev/applications/installer-extra/test_entry%1.desktop");
 const static QString APPLICATIONS_ENTRY_NAME_TEMPLATE("/null/dev/applications/test_entry%1.desktop");
 const static QString PACKAGE_NAME_TEMPLATE("package%1");
+const static QString PACKAGE_PATH_TEMPLATE("/tmp/package%1.deb");
 void Ut_ApplicationPackageMonitor::initializeEntries(int count, const QStringList &states, bool packageRemovable, bool packageHadError)
 {
     for (int i = 0; i < count; i++) {
         QString entry = INSTALLER_EXTRA_ENTRY_NAME_TEMPLATE.arg(i);
         QString packageName = PACKAGE_NAME_TEMPLATE.arg(i);
+        QString packagePath = PACKAGE_PATH_TEMPLATE.arg(i);
         QString removable = packageRemovable ? "true" : "false";
 
         QMap<QString, QString> value;
         value["X-MeeGo/Package"] = packageName;
+        value["X-MeeGo/PackagePath"] = packagePath;
         if (i < states.count()) {
             value["X-MeeGo/PackageState"] = states[i];
         } else {
@@ -148,6 +159,9 @@ void Ut_ApplicationPackageMonitor::init()
 {
     g_desktopEntryFileName.clear();
     g_desktopEntryValue.clear();
+    qFileExistingPrefixes.clear();
+    qFileExistingPrefixes.append(QDir::homePath());
+    qFileExistingPrefixes.append("/null/dev/applications/");
     m_subject = new ApplicationPackageMonitor();
 }
 
@@ -222,9 +236,8 @@ void Ut_ApplicationPackageMonitor::testUpdatingPackageStateWhenDesktopEntryChang
     m_subject->knownPackages[entry->value(ExtraDirWatcher::DESKTOP_ENTRY_GROUP_MEEGO, ExtraDirWatcher::DESKTOP_ENTRY_KEY_PACKAGE_NAME)].state = ApplicationPackageMonitor::Installing;
     m_subject->updatePackageState(entry);
 
-    QCOMPARE(signalSpy.count(), 1);
-    QCOMPARE(signalSpy.at(0).at(0).value<QSharedPointer<MDesktopEntry> >()->fileName(), QString(INSTALLER_EXTRA_ENTRY_NAME_TEMPLATE.arg(0)));
-    QCOMPARE(signalSpy.at(0).at(2).value<ApplicationPackageMonitor::PackageState>(), ApplicationPackageMonitor::Installing);
+    // Verify that state is not changed when desktop entry package state changes to broken during installation
+    QCOMPARE(signalSpy.count(), 0);
 
     // Check when the desktop entry changes when installation is not in progress
     signalSpy.clear();
@@ -270,9 +283,35 @@ void Ut_ApplicationPackageMonitor::testUpdatingPackageStateWhenDesktopEntryChang
     m_subject->knownPackages[entry->value(ExtraDirWatcher::DESKTOP_ENTRY_GROUP_MEEGO, ExtraDirWatcher::DESKTOP_ENTRY_KEY_PACKAGE_NAME)].state = ApplicationPackageMonitor::Uninstalling;
     m_subject->updatePackageState(entry);
 
-    QCOMPARE(signalSpy.count(), 1);
-    QCOMPARE(signalSpy.at(0).at(0).value<QSharedPointer<MDesktopEntry> >()->fileName(), QString(INSTALLER_EXTRA_ENTRY_NAME_TEMPLATE.arg(0)));
-    QCOMPARE(signalSpy.at(0).at(2).value<ApplicationPackageMonitor::PackageState>(), ApplicationPackageMonitor::Broken);
+    QCOMPARE(signalSpy.count(), 0);
+}
+
+void Ut_ApplicationPackageMonitor::testUpdatingPackageStateWhenDesktopEntryChangesToInstallableDuringInstallation()
+{
+    // Check when the desktop entry changes during installation in progress
+    QString stateString = PACKAGE_STATE_INSTALLABLE;
+
+    QSharedPointer<MDesktopEntry> entry(new MDesktopEntry(INSTALLER_EXTRA_ENTRY_NAME_TEMPLATE.arg(0)));
+
+    QVERIFY(disconnect(m_subject->extraDirWatcher.data(), SIGNAL(desktopEntryChanged(QSharedPointer<MDesktopEntry>)), m_subject, SLOT(updatePackageState(QSharedPointer<MDesktopEntry>))));
+    initializeEntries(1, QStringList() << stateString);
+
+    QSignalSpy signalSpy(m_subject, SIGNAL(packageStateUpdated(QSharedPointer<MDesktopEntry>, QString, ApplicationPackageMonitor::PackageState, bool)));
+
+    m_subject->knownPackages[entry->value(ExtraDirWatcher::DESKTOP_ENTRY_GROUP_MEEGO, ExtraDirWatcher::DESKTOP_ENTRY_KEY_PACKAGE_NAME)].state = ApplicationPackageMonitor::Installing;
+    m_subject->updatePackageState(entry);
+
+    QCOMPARE(signalSpy.count(), 0);
+}
+
+void Ut_ApplicationPackageMonitor::testUpdatingPackagePathWhenPathIsRemoved()
+{
+    QSharedPointer<MDesktopEntry> entry(new MDesktopEntry(INSTALLER_EXTRA_ENTRY_NAME_TEMPLATE.arg(0)));
+    initializeEntries(1, QStringList() << PACKAGE_STATE_INSTALLED, true, false);
+    g_desktopEntryValue[entry->fileName()].remove("X-MeeGo/PackagePath");
+    m_subject->updatePackageState(entry);
+
+    QCOMPARE(m_subject->knownPackages[PACKAGE_NAME_TEMPLATE.arg(0)].packagePath.isEmpty(), false);
 }
 
 void Ut_ApplicationPackageMonitor::testRemovingPackageDataWhenDesktopEntryIsRemoved_data()
@@ -311,6 +350,7 @@ void Ut_ApplicationPackageMonitor::testDownloadProgressSignal_data()
     QTest::addColumn<QString>("operation");
 
     QTest::newRow("Installing") << QString(OPERATION_INSTALL);
+    QTest::newRow("Installing file") << QString(OPERATION_INSTALL_FILE);
     QTest::newRow("Upgrading") << QString(OPERATION_UPGRADE);
     QTest::newRow("Upgrading all") << QString(OPERATION_UPGRADE_ALL);
 }
@@ -327,8 +367,13 @@ void Ut_ApplicationPackageMonitor::testDownloadProgressSignal()
     QSignalSpy stateSignalSpy(m_subject, SIGNAL(packageStateUpdated(QSharedPointer<MDesktopEntry>, QString, ApplicationPackageMonitor::PackageState, bool)));
     QSignalSpy downloadSignalSpy(m_subject, SIGNAL(downloadProgressUpdated(QString, int, int)));
 
-    m_subject->packageDownloadProgress(operation, PACKAGE_NAME_TEMPLATE.arg(0), "", 20, 100);
-    m_subject->packageDownloadProgress(operation, PACKAGE_NAME_TEMPLATE.arg(0), "", 50, 100);
+    if (operation == OPERATION_INSTALL_FILE) {
+        m_subject->packageDownloadProgress(operation, PACKAGE_PATH_TEMPLATE.arg(0), "", 20, 100);
+        m_subject->packageDownloadProgress(operation, PACKAGE_PATH_TEMPLATE.arg(0), "", 50, 100);
+    } else {
+        m_subject->packageDownloadProgress(operation, PACKAGE_NAME_TEMPLATE.arg(0), "", 20, 100);
+        m_subject->packageDownloadProgress(operation, PACKAGE_NAME_TEMPLATE.arg(0), "", 50, 100);
+    }
 
     // Only one packageStateUpdated signal should have been emitted
     QCOMPARE(stateSignalSpy.count(), 1);
@@ -353,6 +398,7 @@ void Ut_ApplicationPackageMonitor::testOperationProgressSignal_data()
     QTest::addColumn<QString>("operation");
 
     QTest::newRow("Installing") << QString(OPERATION_INSTALL);
+    QTest::newRow("Installing file") << QString(OPERATION_INSTALL_FILE);
     QTest::newRow("Upgrading") << QString(OPERATION_UPGRADE);
     QTest::newRow("Upgrading all") << QString(OPERATION_UPGRADE_ALL);
 }
@@ -369,9 +415,15 @@ void Ut_ApplicationPackageMonitor::testOperationProgressSignal()
     QSignalSpy signalSpy(m_subject, SIGNAL(packageStateUpdated(QSharedPointer<MDesktopEntry>, QString, ApplicationPackageMonitor::PackageState, bool)));
 
     // Update the progress thrice
-    m_subject->packageOperationProgress(operation, PACKAGE_NAME_TEMPLATE.arg(0), "", 10);
-    m_subject->packageOperationProgress(operation, PACKAGE_NAME_TEMPLATE.arg(0), "", 30);
-    m_subject->packageOperationProgress(operation, PACKAGE_NAME_TEMPLATE.arg(0), "", 60);
+    if (operation == OPERATION_INSTALL_FILE) {
+        m_subject->packageOperationProgress(operation, PACKAGE_PATH_TEMPLATE.arg(0), "", 10);
+        m_subject->packageOperationProgress(operation, PACKAGE_PATH_TEMPLATE.arg(0), "", 30);
+        m_subject->packageOperationProgress(operation, PACKAGE_PATH_TEMPLATE.arg(0), "", 60);
+    } else {
+        m_subject->packageOperationProgress(operation, PACKAGE_NAME_TEMPLATE.arg(0), "", 10);
+        m_subject->packageOperationProgress(operation, PACKAGE_NAME_TEMPLATE.arg(0), "", 30);
+        m_subject->packageOperationProgress(operation, PACKAGE_NAME_TEMPLATE.arg(0), "", 60);
+    }
 
     // Only one packageStateUpdated signal should have been emitted
     QCOMPARE(signalSpy.count(), 1);
@@ -381,8 +433,18 @@ void Ut_ApplicationPackageMonitor::testOperationProgressSignal()
     QCOMPARE(signalSpy.at(0).at(3).toBool(), true);
 }
 
+void Ut_ApplicationPackageMonitor::testInstallSuccessSignal_data()
+{
+    QTest::addColumn<QString>("operation");
+
+    QTest::newRow("Installing") << QString(OPERATION_INSTALL);
+    QTest::newRow("Installing file") << QString(OPERATION_INSTALL_FILE);
+}
+
 void Ut_ApplicationPackageMonitor::testInstallSuccessSignal()
 {
+    QFETCH(QString, operation);
+
     QVERIFY(m_subject->con.disconnect(QString(),PACKAGE_MANAGER_DBUS_PATH, PACKAGE_MANAGER_DBUS_INTERFACE, "operation_complete",
                     m_subject, SLOT(packageOperationComplete(const QString&, const QString&, const QString&, const QString&, bool))));
 
@@ -390,7 +452,7 @@ void Ut_ApplicationPackageMonitor::testInstallSuccessSignal()
 
     QSignalSpy signalSpy(m_subject, SIGNAL(packageStateUpdated(QSharedPointer<MDesktopEntry>, QString, ApplicationPackageMonitor::PackageState, bool)));
 
-    m_subject->packageOperationComplete(OPERATION_INSTALL, PACKAGE_NAME_TEMPLATE.arg(0), "", "", false);
+    m_subject->packageOperationComplete(operation, (operation == OPERATION_INSTALL_FILE ? PACKAGE_PATH_TEMPLATE : PACKAGE_NAME_TEMPLATE).arg(0), "", "", false);
     QCOMPARE(signalSpy.count(), 1);
     QCOMPARE(signalSpy.at(0).at(0).value<QSharedPointer<MDesktopEntry> >()->fileName(), QString(INSTALLER_EXTRA_ENTRY_NAME_TEMPLATE.arg(0)));
     QCOMPARE(signalSpy.at(0).at(1).toString(), QString(PACKAGE_NAME_TEMPLATE.arg(0)));
@@ -398,13 +460,23 @@ void Ut_ApplicationPackageMonitor::testInstallSuccessSignal()
     QCOMPARE(signalSpy.at(0).at(3).toBool(), true);
 }
 
+void Ut_ApplicationPackageMonitor::testInstallSuccessSignalWithErrorAndPackageBroken_data()
+{
+    QTest::addColumn<QString>("operation");
+
+    QTest::newRow("Installing") << QString(OPERATION_INSTALL);
+    QTest::newRow("Installing file") << QString(OPERATION_INSTALL_FILE);
+}
+
 void Ut_ApplicationPackageMonitor::testInstallSuccessSignalWithErrorAndPackageBroken()
 {
+    QFETCH(QString, operation);
+
     initializeEntries(1, QStringList() << PACKAGE_STATE_BROKEN);
 
     QSignalSpy signalSpy(m_subject, SIGNAL(packageStateUpdated(QSharedPointer<MDesktopEntry>, QString, ApplicationPackageMonitor::PackageState, bool)));
 
-    m_subject->packageOperationComplete(OPERATION_INSTALL, PACKAGE_NAME_TEMPLATE.arg(0), "", "BAR_ERROR", false);
+    m_subject->packageOperationComplete(operation, (operation == OPERATION_INSTALL_FILE ? PACKAGE_PATH_TEMPLATE : PACKAGE_NAME_TEMPLATE).arg(0), "", "BAR_ERROR", false);
     QCOMPARE(signalSpy.count(), 1);
     QCOMPARE(signalSpy.at(0).at(0).value<QSharedPointer<MDesktopEntry> >()->fileName(), QString(INSTALLER_EXTRA_ENTRY_NAME_TEMPLATE.arg(0)));
     QCOMPARE(signalSpy.at(0).at(1).toString(), QString(PACKAGE_NAME_TEMPLATE.arg(0)));
@@ -412,14 +484,24 @@ void Ut_ApplicationPackageMonitor::testInstallSuccessSignalWithErrorAndPackageBr
     QCOMPARE(signalSpy.at(0).at(3).toBool(), true);
 }
 
+void Ut_ApplicationPackageMonitor::testInstallSuccessSignalWithErrorAndPackageNotBroken_data()
+{
+    QTest::addColumn<QString>("operation");
+
+    QTest::newRow("Installing") << QString(OPERATION_INSTALL);
+    QTest::newRow("Installing file") << QString(OPERATION_INSTALL_FILE);
+}
+
 void Ut_ApplicationPackageMonitor::testInstallSuccessSignalWithErrorAndPackageNotBroken()
 {
+    QFETCH(QString, operation);
+
     initializeEntries(1, QStringList() << PACKAGE_STATE_INSTALLED);
 
     QSignalSpy signalSpy(m_subject, SIGNAL(packageStateUpdated(QSharedPointer<MDesktopEntry>, QString, ApplicationPackageMonitor::PackageState, bool)));
 
     // Check when error is empty
-    m_subject->packageOperationComplete(OPERATION_INSTALL, PACKAGE_NAME_TEMPLATE.arg(0), "", "", false);
+    m_subject->packageOperationComplete(operation, (operation == OPERATION_INSTALL_FILE ? PACKAGE_PATH_TEMPLATE : PACKAGE_NAME_TEMPLATE).arg(0), "", "", false);
     QCOMPARE(signalSpy.count(), 1);
     QCOMPARE(signalSpy.at(0).at(0).value<QSharedPointer<MDesktopEntry> >()->fileName(), QString(INSTALLER_EXTRA_ENTRY_NAME_TEMPLATE.arg(0)));
     QCOMPARE(signalSpy.at(0).at(1).toString(), QString(PACKAGE_NAME_TEMPLATE.arg(0)));
@@ -428,7 +510,7 @@ void Ut_ApplicationPackageMonitor::testInstallSuccessSignalWithErrorAndPackageNo
 
     // Check when there is error
     signalSpy.clear();
-    m_subject->packageOperationComplete(OPERATION_INSTALL, PACKAGE_NAME_TEMPLATE.arg(0), "", "BAR_ERROR", false);
+    m_subject->packageOperationComplete(operation, (operation == OPERATION_INSTALL_FILE ? PACKAGE_PATH_TEMPLATE : PACKAGE_NAME_TEMPLATE).arg(0), "", "BAR_ERROR", false);
     QCOMPARE(signalSpy.count(), 1);
     QCOMPARE(signalSpy.at(0).at(0).value<QSharedPointer<MDesktopEntry> >()->fileName(), QString(INSTALLER_EXTRA_ENTRY_NAME_TEMPLATE.arg(0)));
     QCOMPARE(signalSpy.at(0).at(1).toString(), QString(PACKAGE_NAME_TEMPLATE.arg(0)));
@@ -436,21 +518,66 @@ void Ut_ApplicationPackageMonitor::testInstallSuccessSignalWithErrorAndPackageNo
     QCOMPARE(signalSpy.at(0).at(3).toBool(), true);
 }
 
-void Ut_ApplicationPackageMonitor::testUninstallSignal()
+void Ut_ApplicationPackageMonitor::testInstallSuccessSignalWithErrorAndDesktopFileRemoved_data()
+{
+    QTest::addColumn<QString>("operation");
+
+    QTest::newRow("Installing") << QString(OPERATION_INSTALL);
+    QTest::newRow("Installing file") << QString(OPERATION_INSTALL_FILE);
+}
+
+void Ut_ApplicationPackageMonitor::testInstallSuccessSignalWithErrorAndDesktopFileRemoved()
+{
+    QFETCH(QString, operation);
+
+    initializeEntries(1, QStringList() << PACKAGE_STATE_BROKEN);
+    qFileExistingPrefixes.removeAll("/null/dev/applications/");
+
+    QSignalSpy updatedSignalSpy(m_subject, SIGNAL(packageStateUpdated(QSharedPointer<MDesktopEntry>, QString, ApplicationPackageMonitor::PackageState, bool)));
+    QSignalSpy removedSignalSpy(m_subject, SIGNAL(installExtraEntryRemoved(QString)));
+
+    m_subject->packageOperationComplete(operation, (operation == OPERATION_INSTALL_FILE ? PACKAGE_PATH_TEMPLATE : PACKAGE_NAME_TEMPLATE).arg(0), "", "BAR_ERROR", false);
+    QCOMPARE(updatedSignalSpy.count(), 0);
+    QCOMPARE(removedSignalSpy.count(), 1);
+    QCOMPARE(removedSignalSpy.at(0).at(0).toString(), QString(INSTALLER_EXTRA_ENTRY_NAME_TEMPLATE.arg(0)));
+    QCOMPARE(m_subject->knownPackages.contains(PACKAGE_NAME_TEMPLATE.arg(0)), false);
+}
+
+void Ut_ApplicationPackageMonitor::testOperationStartedSignal_data()
+{
+    QTest::addColumn<QString>("operation");
+    QTest::addColumn<int>("signalCount");
+    QTest::addColumn<ApplicationPackageMonitor::PackageState>("packageState");
+
+    QTest::newRow("Installing") << QString(OPERATION_INSTALL) << 0 << ApplicationPackageMonitor::Missing;
+    QTest::newRow("Installing file") << QString(OPERATION_INSTALL_FILE) << 0 << ApplicationPackageMonitor::Missing;
+    QTest::newRow("Upgrading") << QString(OPERATION_UPGRADE) << 0 << ApplicationPackageMonitor::Missing;
+    QTest::newRow("Upgrading all") << QString(OPERATION_UPGRADE_ALL) << 0 << ApplicationPackageMonitor::Missing;
+    QTest::newRow("Uninstalling") << QString(OPERATION_UNINSTALL) << 1 << ApplicationPackageMonitor::Uninstalling;
+    QTest::newRow("Refresh") << QString(OPERATION_REFRESH) << 0 << ApplicationPackageMonitor::Missing;
+}
+
+void Ut_ApplicationPackageMonitor::testOperationStartedSignal()
 {
     QVERIFY(m_subject->con.disconnect(QString(),PACKAGE_MANAGER_DBUS_PATH, PACKAGE_MANAGER_DBUS_INTERFACE, "operation_started",
                     m_subject, SLOT(packageOperationStarted(const QString&, const QString&, const QString&))));
+
+    QFETCH(QString, operation);
+    QFETCH(int, signalCount);
+    QFETCH(ApplicationPackageMonitor::PackageState, packageState);
 
     initializeEntries(1, QStringList() << PACKAGE_STATE_INSTALLED);
 
     QSignalSpy signalSpy(m_subject, SIGNAL(packageStateUpdated(QSharedPointer<MDesktopEntry>, QString, ApplicationPackageMonitor::PackageState, bool)));
 
-    m_subject->packageOperationStarted(OPERATION_UNINSTALL, PACKAGE_NAME_TEMPLATE.arg(0), "");
-    QCOMPARE(signalSpy.count(), 1);
-    QCOMPARE(signalSpy.at(0).at(0).value<QSharedPointer<MDesktopEntry> >()->fileName(), QString(INSTALLER_EXTRA_ENTRY_NAME_TEMPLATE.arg(0)));
-    QCOMPARE(signalSpy.at(0).at(1).toString(), QString(PACKAGE_NAME_TEMPLATE.arg(0)));
-    QCOMPARE(signalSpy.at(0).at(2).value<ApplicationPackageMonitor::PackageState>(), ApplicationPackageMonitor::Uninstalling);
-    QCOMPARE(signalSpy.at(0).at(3).toBool(), true);
+    m_subject->packageOperationStarted(operation, (operation == OPERATION_INSTALL_FILE ? PACKAGE_PATH_TEMPLATE : PACKAGE_NAME_TEMPLATE).arg(0), "");
+    QCOMPARE(signalSpy.count(), signalCount);
+    if (signalCount > 0) {
+        QCOMPARE(signalSpy.at(0).at(0).value<QSharedPointer<MDesktopEntry> >()->fileName(), QString(INSTALLER_EXTRA_ENTRY_NAME_TEMPLATE.arg(0)));
+        QCOMPARE(signalSpy.at(0).at(1).toString(), QString(PACKAGE_NAME_TEMPLATE.arg(0)));
+        QCOMPARE(signalSpy.at(0).at(2).value<ApplicationPackageMonitor::PackageState>(), packageState);
+        QCOMPARE(signalSpy.at(0).at(3).toBool(), true);
+    }
 }
 
 void Ut_ApplicationPackageMonitor::testUninstallSuccessSignal()
@@ -478,6 +605,9 @@ void Ut_ApplicationPackageMonitor::testUninstallPackageBrokenSignal()
 
     initializeEntries(1, QStringList() << PACKAGE_STATE_BROKEN);
 
+    // Start uninstall operation for a package
+    m_subject->packageOperationStarted(OPERATION_UNINSTALL, PACKAGE_NAME_TEMPLATE.arg(0), "");
+
     QSignalSpy signalSpy(m_subject, SIGNAL(packageStateUpdated(QSharedPointer<MDesktopEntry>, QString, ApplicationPackageMonitor::PackageState, bool)));
 
     m_subject->packageOperationComplete(OPERATION_UNINSTALL, PACKAGE_NAME_TEMPLATE.arg(0), "", "BAR_ERROR", false);
@@ -487,6 +617,23 @@ void Ut_ApplicationPackageMonitor::testUninstallPackageBrokenSignal()
     QCOMPARE(signalSpy.at(0).at(2).value<ApplicationPackageMonitor::PackageState>(), ApplicationPackageMonitor::Broken);
     QCOMPARE(signalSpy.at(0).at(3).toBool(), true);
     QCOMPARE(m_subject->knownPackages.contains(PACKAGE_NAME_TEMPLATE.arg(0)), true);
+}
+
+
+void Ut_ApplicationPackageMonitor::testDesktopEntryStateChangeWhileUninstalling()
+{
+    initializeEntries(1, QStringList() << PACKAGE_STATE_INSTALLED);
+
+    // Start uninstall operation for a package
+    m_subject->packageOperationStarted(OPERATION_UNINSTALL, PACKAGE_NAME_TEMPLATE.arg(0), "");
+
+    QSignalSpy signalSpy(m_subject, SIGNAL(packageStateUpdated(QSharedPointer<MDesktopEntry>, QString, ApplicationPackageMonitor::PackageState, bool)));
+
+    initializeEntries(1, QStringList() << PACKAGE_STATE_BROKEN);
+    QSharedPointer<MDesktopEntry> entry(new MDesktopEntry(INSTALLER_EXTRA_ENTRY_NAME_TEMPLATE.arg(0)));
+    m_subject->updatePackageState(entry);
+
+    QCOMPARE(signalSpy.count(), 0);
 }
 
 void Ut_ApplicationPackageMonitor::testIsInstallerExtraEntry()

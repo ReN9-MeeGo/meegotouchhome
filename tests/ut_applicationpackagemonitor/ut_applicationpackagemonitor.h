@@ -48,18 +48,27 @@ private slots:
     void testUpdatingPackageStateWhenDesktopEntryChangesDuringInstallation();
     void testUpdatingPackageStateWhenDesktopEntryChangesToInstalledDuringUninstallation();
     void testUpdatingPackageStateWhenDesktopEntryChangesToBrokenDuringUninstallation();
+    void testUpdatingPackageStateWhenDesktopEntryChangesToInstallableDuringInstallation();
+    void testUpdatingPackagePathWhenPathIsRemoved();
     void testRemovingPackageDataWhenDesktopEntryIsRemoved_data();
     void testRemovingPackageDataWhenDesktopEntryIsRemoved();
     void testDownloadProgressSignal_data();
     void testDownloadProgressSignal();
     void testOperationProgressSignal_data();
     void testOperationProgressSignal();
+    void testInstallSuccessSignal_data();
     void testInstallSuccessSignal();
+    void testInstallSuccessSignalWithErrorAndPackageBroken_data();
     void testInstallSuccessSignalWithErrorAndPackageBroken();
+    void testInstallSuccessSignalWithErrorAndPackageNotBroken_data();
     void testInstallSuccessSignalWithErrorAndPackageNotBroken();
-    void testUninstallSignal();
+    void testInstallSuccessSignalWithErrorAndDesktopFileRemoved_data();
+    void testInstallSuccessSignalWithErrorAndDesktopFileRemoved();
+    void testOperationStartedSignal_data();
+    void testOperationStartedSignal();
     void testUninstallSuccessSignal();
     void testUninstallPackageBrokenSignal();
+    void testDesktopEntryStateChangeWhileUninstalling();
     void testIsInstallerExtraEntry();
 
 private:

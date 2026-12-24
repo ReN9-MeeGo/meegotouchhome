@@ -348,13 +348,50 @@ void Ut_LauncherButtonView::testUnavailableIcon()
     QVERIFY(!disconnect(&m_subject->iconWatcher, SIGNAL(directoryChanged(const QString&)), m_subject, SLOT(updateUnavailableIcon(const QString&))));
 }
 
-void Ut_LauncherButtonView::testWhenStateClosingThenButtonIconNotUpdated()
+void Ut_LauncherButtonView::testWhenStateClosingOrLaunchingThenButtonIconNotUpdated()
 {
     QString iconID = "testID";
     m_subject->model()->setIconID(iconID);
     m_subject->model()->setButtonState(LauncherButtonModel::Closing);
     QCOMPARE(m_subject->model()->iconID(), iconID);
+    m_subject->model()->setButtonState(LauncherButtonModel::Launching);
+    QCOMPARE(m_subject->model()->iconID(), iconID);
 }
 
+void Ut_LauncherButtonView::testPreviouslyUnavailableIconTakenIntoUseOnlyWhenInstalled_data()
+{
+    QTest::addColumn<LauncherButtonModel::State>("state");
+    QTest::addColumn<bool>("iconFileNameSet");
+
+    QTest::newRow("Downloading") << LauncherButtonModel::Downloading << false;
+    QTest::newRow("Installing") << LauncherButtonModel::Installing << false;
+    QTest::newRow("Installed") << LauncherButtonModel::Installed << true;
+    QTest::newRow("Launching") << LauncherButtonModel::Launching << true;
+    QTest::newRow("Broken") << LauncherButtonModel::Broken << false;
+    QTest::newRow("Uninstall") << LauncherButtonModel::Uninstall << false;
+    QTest::newRow("Closing") << LauncherButtonModel::Closing << false;
+}
+
+void Ut_LauncherButtonView::testPreviouslyUnavailableIconTakenIntoUseOnlyWhenInstalled()
+{
+    QFETCH(LauncherButtonModel::State, state);
+    QFETCH(bool, iconFileNameSet);
+
+    QString iconFilePath("/absolute/icon.png");
+    QString iconDirPath(QFileInfo(iconFilePath).absolutePath());
+
+    gFileExistsReturnValue = false;
+    m_subject->model()->setButtonState(LauncherButtonModel::Installed);
+    gMDesktopEntryStub->stubSetReturnValue("icon", iconFilePath);
+    m_subject->model()->setDesktopEntry(QSharedPointer<MDesktopEntry>(new MDesktopEntry("/dev/null")));
+    m_subject->updateButtonIcon();
+    qIconFileName.clear();
+
+    // Icon comes available
+    m_subject->model()->setButtonState(state);
+    gFileExistsReturnValue = true;
+    m_subject->updateUnavailableIcon(iconDirPath);
+    QCOMPARE(qIconFileName, iconFileNameSet ? iconFilePath : QString());
+}
 
 QTEST_APPLESS_MAIN(Ut_LauncherButtonView)

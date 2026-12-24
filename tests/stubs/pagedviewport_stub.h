@@ -41,6 +41,7 @@ public:
     virtual void stopPanning();
     virtual void panGestureEvent(QGestureEvent *event, QPanGesture* panGesture);
     virtual bool event(QEvent *event);
+    virtual void setPageSpacing(int spacing);
 };
 
 // 2. IMPLEMENT STUB
@@ -131,6 +132,12 @@ bool PagedViewportStub::event(QEvent *event) {
     return stubReturnValue<bool>("event");
 }
 
+void PagedViewportStub::setPageSpacing(int spacing) {
+    QList<ParameterBase*> params;
+    params.append(new Parameter<int>(spacing));
+    stubMethodEntered("setPageSpacing",params);
+}
+
 PagedViewportStub gDefaultPagedViewportStub;
 PagedViewportStub* gPagedViewportStub = &gDefaultPagedViewportStub;
 
@@ -199,6 +206,10 @@ void PagedViewport::panGestureEvent(QGestureEvent *event, QPanGesture* panGestur
 
 bool PagedViewport::event(QEvent *event) {
     return gPagedViewportStub->event(event);
+}
+
+void PagedViewport::setPageSpacing(int spacing) {
+    gPagedViewportStub->setPageSpacing(spacing);
 }
 
 #endif

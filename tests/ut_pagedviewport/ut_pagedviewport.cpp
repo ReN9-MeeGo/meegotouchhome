@@ -473,4 +473,13 @@ void Ut_PagedViewport::testOtherGesturesAreOverriddenWhilePanning()
     QVERIFY(event.isAccepted());
 }
 
+void Ut_PagedViewport::testSetPageSpacing()
+{
+    m_subject->setPageSpacing(123);
+
+    QCOMPARE(gPagedPanningStub->stubCallCount("setPageSpacing"), 1);
+    QCOMPARE(gPagedPanningStub->stubLastCallTo("setPageSpacing").parameter<int>(0), 123);
+}
+
+
 QTEST_APPLESS_MAIN(Ut_PagedViewport)

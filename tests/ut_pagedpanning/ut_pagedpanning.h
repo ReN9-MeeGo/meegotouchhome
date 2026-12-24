@@ -174,6 +174,8 @@ private slots:
     void testPointerReleaseWithoutPressDoesNothing();
     void testPointerMoveWithoutPressDoesNothing();
 
+    void testPageWidthCalculationWhenPagesHaveSpacing();
+
 private:
     // MApplication
     MApplication *app;

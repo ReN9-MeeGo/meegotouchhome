@@ -91,6 +91,9 @@ private slots:
     void testGettingGestureStartAfterPanningHasBeenExplicitlyStopped();
 
     void testOtherGesturesAreOverriddenWhilePanning();
+
+    void testSetPageSpacing();
+
 private:
     // MApplication
     MApplication *app;

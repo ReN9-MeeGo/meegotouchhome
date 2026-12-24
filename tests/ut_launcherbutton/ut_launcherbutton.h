@@ -59,6 +59,8 @@ private slots:
     void testWhenButtonClickedThenLaunchTimerIsStarted();
     void testWhenLaunchTimerTimeoutThenLaunchStateIsDisabled_data();
     void testWhenLaunchTimerTimeoutThenLaunchStateIsDisabled();
+    void testSettingButtonStateSetsPreviousState();
+    void testUpdateFromDesktopEntry();
 
 signals:
     void clicked();

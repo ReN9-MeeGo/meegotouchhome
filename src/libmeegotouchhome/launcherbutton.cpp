@@ -115,7 +115,10 @@ void LauncherButton::retranslateUi()
 
 void LauncherButton::updateFromDesktopEntry(const QSharedPointer<MDesktopEntry> &entry)
 {
-    setTextEnsuringItIsNotEmpty(entry->name());
+    if (!entry->name().isEmpty()) {
+        // Only set the title if it exists; otherwise buttons for which the entry has been removed will lose their titles
+        setTextEnsuringItIsNotEmpty(entry->name());
+    }
     action = LauncherAction(entry);
     model()->setDesktopEntry(entry);
 }
@@ -123,6 +126,9 @@ void LauncherButton::updateFromDesktopEntry(const QSharedPointer<MDesktopEntry> 
 void LauncherButton::setState(LauncherButtonModel::State state)
 {
     model()->setButtonState(state);
+
+    // If a new state is set while the state is Launching this state is still to be used after the launching state is disabled
+    stateBeforeLaunch = state;
 }
 
 void LauncherButton::setOperationProgress(int newProgress, int total)

@@ -105,6 +105,11 @@ float PagedViewport::pageWidth() const
     return pagedPanning->pageWidth();
 }
 
+void PagedViewport::setPageSpacing(int spacing)
+{
+    pagedPanning->setPageSpacing(spacing);
+}
+
 void PagedViewport::setPageWrapMode(bool enable)
 {
     pagedPanning->setPageWrapMode(enable);

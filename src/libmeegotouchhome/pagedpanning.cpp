@@ -45,7 +45,8 @@ PagedPanning::PagedPanning(QObject* parent) : MPhysics2DPanning(parent),
                                               initialTargetPageVelocityThreshold(0),
                                               wrapMode(false),
                                               pageWrapping(false),
-                                              panning(false)
+                                              panning(false),
+                                              pageSpacing(0)
 {
     // Whenever panning stops for reason or the other, make sure the
     // view ends up on top of a page.
@@ -422,5 +423,10 @@ int PagedPanning::targetPage() const
 
 float PagedPanning::pageWidth() const
 {
-    return (range().right() - range().left()) / qMax(1, pageCount_ - 1);
+    return (range().width() - pageSpacing) / qMax(1, pageCount_ - 1);
+}
+
+void PagedPanning::setPageSpacing(int spacing)
+{
+    pageSpacing = spacing;
 }

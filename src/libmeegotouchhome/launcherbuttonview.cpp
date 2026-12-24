@@ -152,11 +152,14 @@ LauncherButtonProgressIndicator *LauncherButtonView::createProgressIndicator()
 
 void LauncherButtonView::updateButtonIcon()
 {
-    if(model()->buttonState() != LauncherButtonModel::Closing) {
-        // To assure icon is updated we need to set icon and icon id to null.
-        model()->setIconID(QString());
-        model()->setIcon(QIcon());
+    if (model()->buttonState() == LauncherButtonModel::Closing || model()->buttonState() == LauncherButtonModel::Launching) {
+        // Don't change the icon in any way while the button is closing or launching
+        return;
     }
+
+    // To assure icon is updated we need to set icon and icon id to null.
+    model()->setIconID(QString());
+    model()->setIcon(QIcon());
 
     switch(model()->buttonState()) {
         case LauncherButtonModel::Downloading:
@@ -167,9 +170,6 @@ void LauncherButtonView::updateButtonIcon()
             break;
         case LauncherButtonModel::Broken:
             model()->setIconID(style()->brokenPlaceholderIcon());
-            break;
-        case LauncherButtonModel::Closing:
-            /* Don't change the icon in any way while the button is closing */
             break;
         default:
             setIconFromDesktopEntry();
@@ -211,12 +211,14 @@ void LauncherButtonView::updateUnavailableIcon(const QString& dirPath)
     if (!unavailableIconPath.isEmpty()) {
         QFileInfo fileInfo(unavailableIconPath);
         if (fileInfo.absoluteDir() == dirPath && fileInfo.exists()) {
-            // To assure icon is updated we need to set icon and icon id to null.
-            model()->setIconID(QString());
-            model()->setIcon(QIcon());
+            // Icon has become available but should only be taken into use if the application has been fully installed
+            if (model()->buttonState() == LauncherButtonModel::Installed || model()->buttonState() == LauncherButtonModel::Launching) {
+                // To assure icon is updated we need to set icon and icon id to null.
+                model()->setIconID(QString());
+                model()->setIcon(QIcon());
 
-            // Icon available, update
-            model()->setIcon(QIcon(unavailableIconPath));
+                model()->setIcon(QIcon(unavailableIconPath));
+            }
 
             iconWatcher.removePath(unavailableIconPath);
             unavailableIconPath = QString();

@@ -77,7 +77,7 @@ public:
      *\param desktopEntryPath is the path of the desktop entry
      *\return package name of desktop entry
      */
-    QString packageName(const QString &dekstopEntryPath);
+    QString packageName(const QString &desktopEntryPath);
 
     //! Checks whether given desktop entry is located in installer extra folder
     static bool isInstallerExtraEntry(const QString &desktopEntryPath);
@@ -119,20 +119,20 @@ private slots:
     /*!
      * Slot to handle PackageManagers download_progress signal.
      */
-    void packageDownloadProgress(const QString& operation, const QString& packageName, const QString& packageVersion, int already, int total);
+    void packageDownloadProgress(const QString& operation, const QString& packageId, const QString& packageVersion, int already, int total);
     /*!
      * Slot to handle PackageManagers operation_started signal.
      */
-    void packageOperationStarted(const QString& operation, const QString& packageName, const QString& packageVersion);
+    void packageOperationStarted(const QString& operation, const QString& packageId, const QString& packageVersion);
     /*!
      * Slot to handle PackageManagers operation_complete signal.
      */
-    void packageOperationComplete(const QString& operation, const QString& packageName, const QString& packageVersion, const QString& error, bool need_reboot);
+    void packageOperationComplete(const QString& operation, const QString& packageId, const QString& packageVersion, const QString& error, bool need_reboot);
 
     /*!
      * Slot to handle PackageManagers operation_progress signal.
      */
-    void packageOperationProgress(const QString &operation, const QString &packageName, const QString &packageVersion, int percentage);
+    void packageOperationProgress(const QString &operation, const QString &packageId, const QString &packageVersion, int percentage);
 
     /*!
      * Update the cached package information from the given desktop file.
@@ -140,8 +140,9 @@ private slots:
     void updatePackageState(const QSharedPointer<MDesktopEntry> &entry);
 
     /*!
-     * Slot is called when entry from dataStore is removed.
-     * Removes knownPackages entry if package has one.
+     * Removes the package from known packages based on the installer extra desktop entry file name.
+     *
+     * \param desktopEntryPath the path of the installer extra desktop entry
      */
     void packageRemoved(const QString &desktopEntryPath);
 
@@ -155,16 +156,25 @@ private:
      */
     bool isValidOperation(const QString &desktopEntryPath, const QString &operation);
 
+    /*!
+     * Returns the name of the package in the given path if known
+     *
+     * \param packagePath the name of the package to get path for
+     * \return the path of the package or an empty string if not known
+     */
+    QString packageNameFromPath(const QString &packagePath) const;
+
     //! DBus connection to system bus
     QDBusConnection con;
 
-    //! A struct to hold the extra .desktop file path and the state of a package
+    //! A struct to hold the extra .desktop file path, the state of a package and the path of the package
     struct PackageInfo {
-        PackageInfo() : desktopEntryPath(QString()), state(Missing) {}
-        PackageInfo(const QString &path, PackageState packageState) : desktopEntryPath(path), state(packageState) {}
+        PackageInfo() : desktopEntryPath(QString()), state(Missing), packagePath(QString()) {}
+        PackageInfo(const QString &desktopEntryPath, PackageState packageState, QString packagePath = QString()) : desktopEntryPath(desktopEntryPath), state(packageState), packagePath(packagePath) {}
 
         QString desktopEntryPath;
         PackageState state;
+        QString packagePath;
     };
 
     //! Mapping from package name to known package info

@@ -98,7 +98,9 @@ private slots:
     void testWhenStateIsChangedToLaunchingThenProgressIndicatorIsShownAccordingToStyle_data();
     void testWhenStateIsChangedToLaunchingThenProgressIndicatorIsShownAccordingToStyle();
     void testUnavailableIcon();
-    void testWhenStateClosingThenButtonIconNotUpdated();
+    void testWhenStateClosingOrLaunchingThenButtonIconNotUpdated();
+    void testPreviouslyUnavailableIconTakenIntoUseOnlyWhenInstalled_data();
+    void testPreviouslyUnavailableIconTakenIntoUseOnlyWhenInstalled();
 
 signals:
     void frameChanged(int frame);

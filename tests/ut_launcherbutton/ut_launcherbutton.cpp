@@ -551,4 +551,35 @@ void Ut_LauncherButton::testWhenLaunchTimerTimeoutThenLaunchStateIsDisabled()
     QCOMPARE(gTimerTimeout, -1);
 }
 
+void Ut_LauncherButton::testSettingButtonStateSetsPreviousState()
+{
+    m_subject->setState(LauncherButtonModel::Installed);
+    m_subject->enableLaunchingState();
+    m_subject->setState(LauncherButtonModel::Broken);
+    m_subject->disableLaunchingState();
+    QCOMPARE(m_subject->buttonState(), LauncherButtonModel::Broken);
+}
+
+void Ut_LauncherButton::testUpdateFromDesktopEntry()
+{
+    addActionPrivate("testEntry1", true, "testAction1", "english", "nonenglish", "icon");
+    addActionPrivate("testEntry2", true, "testAction2", "english", "nonenglish", "icon");
+
+    // Check whether the subject is populated from the desktop file
+    gMDesktopEntryStub->stubSetReturnValue("fileName", QString("testEntry1"));
+    gMDesktopEntryStub->stubSetReturnValue("name", QString("testName1"));
+    m_subject->updateFromDesktopEntry(QSharedPointer<MDesktopEntry>(new MDesktopEntry("testEntry1")));
+    QCOMPARE(m_subject->desktopEntry(), QString("testEntry1"));
+    QCOMPARE(m_subject->text(), QString("testName1"));
+    QCOMPARE(m_subject->action.name(), QString("testAction1"));
+
+    // Check that the name is not changed from non-empty to empty but the other fields are updated
+    gMDesktopEntryStub->stubSetReturnValue("fileName", QString("testEntry2"));
+    gMDesktopEntryStub->stubSetReturnValue("name", QString(""));
+    m_subject->updateFromDesktopEntry(QSharedPointer<MDesktopEntry>(new MDesktopEntry("testEntry2")));
+    QCOMPARE(m_subject->desktopEntry(), QString("testEntry2"));
+    QCOMPARE(m_subject->text(), QString("testName1"));
+    QCOMPARE(m_subject->action.name(), QString("testAction2"));
+}
+
 QTEST_APPLESS_MAIN(Ut_LauncherButton)

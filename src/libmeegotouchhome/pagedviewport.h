@@ -98,6 +98,12 @@ public:
      */
     void setPageWrapMode(bool enable);
 
+    /*!
+     * Sets the amount of spacing between the pages.
+     * \param spacing the spacing in pixels
+     */
+    void setPageSpacing(int spacing);
+
 Q_SIGNALS:
 
     /*!
