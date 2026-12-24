@@ -1,0 +1,6 @@
+**/build/
+**/target/*
+!**/target/README.md
+meegotouch/
+build-headers/
+__pycache__/
